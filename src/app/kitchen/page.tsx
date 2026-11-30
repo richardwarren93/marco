@@ -14,12 +14,15 @@ import { useGuideActive } from "@/components/guide/guideStore";
 import PageHeader from "@/components/layout/PageHeader";
 import TodaySpotlight, { type SpotlightItem } from "@/components/kitchen/TodaySpotlight";
 import RecipeMasonryCard, { type MasonryRecipeItem } from "@/components/kitchen/RecipeMasonryCard";
+import DailyCravingCard from "@/components/kitchen/DailyCravingCard";
 import type { LobbyPotluck } from "@/components/social/TableLobby";
 import { useDiscoverSave } from "@/components/recipes/discover/useDiscoverSave";
 import type { Cook, Crew, TableMember } from "@/lib/social";
 import { BUTTER, DISPLAY, HAND, INK, INK_SOFT, LIME, PAPER, SURFACE, TOMATO } from "@/lib/theme";
 
 const TableLobby = dynamic(() => import("@/components/social/TableLobby"), { ssr: false });
+const KitchenReceiptSheet = dynamic(() => import("@/components/kitchen/KitchenReceiptSheet"), { ssr: false });
+const TasteTwinsSection = dynamic(() => import("@/components/kitchen/TasteTwinsSection"), { ssr: false });
 
 const DISP = DISPLAY;
 const SANS = "system-ui, -apple-system, sans-serif";
@@ -204,6 +207,7 @@ export default function KitchenHub() {
   const [tab, setTab] = useState<HomeTab>("home");
   const [homeFilter, setHomeFilter] = useState<HomeFilter>("all");
   const [showFilterBar, setShowFilterBar] = useState(false);
+  const [receiptOpen, setReceiptOpen] = useState(false);
 
   const [today, setToday] = useState(() => localISO(new Date()));
   useEffect(() => {
@@ -476,6 +480,62 @@ export default function KitchenHub() {
           guideAnchor={!guideCardKey && !!data?.tonight}
         />
 
+        {/* ── 1b. AI × Entertainment × Social Launcher Strip ─────────────── */}
+        {!guideActive && (
+          <div className="mt-3 grid grid-cols-2 gap-2.5">
+            <Link
+              href="/duel"
+              className="flex items-center gap-2.5 active:scale-[0.98] transition-transform"
+              style={{
+                background: LIME,
+                color: INK,
+                border: `2px solid ${INK}`,
+                borderRadius: 15,
+                padding: "9px 11px",
+                boxShadow: `2.5px 3px 0 ${INK}`,
+                textDecoration: "none",
+              }}
+            >
+              <span style={{ fontSize: 18, lineHeight: 1 }} aria-hidden>⚡</span>
+              <div className="min-w-0 flex-1">
+                <div className="truncate" style={{ fontFamily: DISP, fontWeight: 700, fontSize: 13.5, lineHeight: 1.1 }}>
+                  Dinner Duel
+                </div>
+                <div className="truncate" style={{ fontFamily: SANS, fontSize: 10.5, color: INK_SOFT, marginTop: 1 }}>
+                  15-sec match link
+                </div>
+              </div>
+            </Link>
+
+            <button
+              type="button"
+              onClick={() => setReceiptOpen(true)}
+              className="flex items-center gap-2 text-left active:scale-[0.98] transition-transform"
+              style={{
+                background: PAPER,
+                color: INK,
+                border: `2px solid ${INK}`,
+                borderRadius: 15,
+                padding: "9px 10px",
+                boxShadow: `2.5px 3px 0 ${INK}`,
+              }}
+            >
+              <span style={{ fontSize: 18, lineHeight: 1 }} aria-hidden>🧾</span>
+              <div className="min-w-0 flex-1">
+                <div className="truncate" style={{ fontFamily: DISP, fontWeight: 700, fontSize: 13.5, lineHeight: 1.1 }}>
+                  Taste Receipt
+                </div>
+                <div className="truncate" style={{ fontFamily: SANS, fontSize: 10.5, color: INK_SOFT, marginTop: 1 }}>
+                  Your aura &amp; savings
+                </div>
+              </div>
+            </button>
+          </div>
+        )}
+
+        {/* ── 1c. Daily Craving ("Food Wordle" daily showdown) ───────────── */}
+        {!guideActive && tab === "home" && <DailyCravingCard todayISO={today} />}
+
         {/* ── 2. ShareSpot-Style 3-Tab Underline Switcher ────────────────── */}
         <nav
           aria-label="Feed view"
@@ -608,56 +668,9 @@ export default function KitchenHub() {
           </div>
         ) : (
           <div style={{ marginTop: 16 }}>
-            {tab === "friends" && friendItems.length === 0 && (
-              <div
-                className="mb-5 text-center"
-                style={{
-                  background: PAPER,
-                  border: `2px dashed ${INK}`,
-                  borderRadius: 16,
-                  padding: "18px 14px",
-                }}
-              >
-                <div style={{ fontFamily: DISP, fontWeight: 700, fontSize: 17, color: INK }}>
-                  See what your people are cooking
-                </div>
-                <p style={{ fontFamily: SANS, fontSize: 13, color: INK_SOFT, marginTop: 4 }}>
-                  Add friends or start a Table to fill this feed with real home-cooked dishes.
-                </p>
-                <div className="mt-3 flex items-center justify-center gap-2">
-                  <Link
-                    href="/friends"
-                    style={{
-                      background: TOMATO,
-                      color: PAPER,
-                      fontFamily: DISP,
-                      fontWeight: 700,
-                      fontSize: 13.5,
-                      padding: "9px 15px",
-                      borderRadius: 11,
-                      border: `2px solid ${INK}`,
-                      boxShadow: `2px 3px 0 ${INK}`,
-                    }}
-                  >
-                    Find friends
-                  </Link>
-                  <Link
-                    href="/i-cooked"
-                    style={{
-                      background: LIME,
-                      color: INK,
-                      fontFamily: DISP,
-                      fontWeight: 700,
-                      fontSize: 13.5,
-                      padding: "9px 15px",
-                      borderRadius: 11,
-                      border: `2px solid ${INK}`,
-                      boxShadow: `2px 3px 0 ${INK}`,
-                    }}
-                  >
-                    Post a cook
-                  </Link>
-                </div>
+            {tab === "friends" && (
+              <div className="mb-5">
+                {friendItems.length === 0 && <TasteTwinsSection />}
               </div>
             )}
 
@@ -725,6 +738,12 @@ export default function KitchenHub() {
                 </div>
               </div>
             )}
+            {/* When real friends exist, also surface Taste Twins below their masonry */}
+            {tab === "friends" && friendItems.length > 0 && (
+              <div className="mt-8">
+                <TasteTwinsSection />
+              </div>
+            )}
           </div>
         )}
 
@@ -736,6 +755,9 @@ export default function KitchenHub() {
         {/* ── 5. Contextual Shortcuts (Text Marco + Household) ───────────── */}
         {!guideActive && tab === "home" && <KitchenShortcuts hh={hh} imessage={data?.imessage} />}
       </div>
+
+      {/* Lazy-loaded Kitchen Receipt modal */}
+      {receiptOpen && <KitchenReceiptSheet onClose={() => setReceiptOpen(false)} />}
     </div>
   );
 }

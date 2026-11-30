@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import useSWR from "swr";
@@ -9,6 +10,8 @@ import DiscoverRecipeCard, { type DiscoverCardData } from "./discover/DiscoverRe
 import DiscoverFilterSheet, { type DiscoverFilters, activeFilterCount } from "./discover/DiscoverFilterSheet";
 import { useDiscoverSave } from "./discover/useDiscoverSave";
 import { INK, TOMATO } from "@/lib/theme";
+
+const TasteTwinsSection = dynamic(() => import("@/components/kitchen/TasteTwinsSection"), { ssr: false });
 
 interface DiscoverItem extends DiscoverCardData {
   prep_time_minutes: number | null;
@@ -232,37 +235,20 @@ export default function DiscoverTab({
           </div>
 
           {friendRecipes.length > 0 ? (
-            <div className="grid grid-cols-2 gap-3">
-              {friendRecipes.map((r, i) => renderFriendCard(r, i))}
-            </div>
+            <>
+              <div className="grid grid-cols-2 gap-3">
+                {friendRecipes.map((r, i) => renderFriendCard(r, i))}
+              </div>
+              <div className="mt-8">
+                <TasteTwinsSection />
+              </div>
+            </>
           ) : friendsLoading ? (
             <div className="py-16 text-center">
               <p className="marco-mono" style={{ color: "var(--ink-soft, #4A4742)" }}>Loading…</p>
             </div>
           ) : (
-            <div className="py-14 px-6 text-center">
-              <div
-                className="mx-auto mb-4 flex items-center justify-center rounded-full"
-                style={{ width: 56, height: 56, background: "var(--cream-warm, #EFE5D2)", color: ACCENT }}
-              >
-                <svg className="w-7 h-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2M9 11a4 4 0 100-8 4 4 0 000 8zM23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75" />
-                </svg>
-              </div>
-              <p style={{ fontFamily: "var(--font-display, 'Fraunces', Georgia, serif)", fontWeight: 600, fontSize: 18, color: INK }}>
-                No friends&apos; favorites yet
-              </p>
-              <p className="mt-1.5 mb-5 text-[13.5px]" style={{ color: "var(--ink-soft, #4A4742)" }}>
-                Add friends to see the recipes they&apos;re saving and cooking.
-              </p>
-              <Link
-                href="/friends"
-                className="inline-block px-5 py-3 rounded-2xl font-semibold text-[14px] text-white active:scale-95 transition-transform"
-                style={{ background: ACCENT }}
-              >
-                Find friends
-              </Link>
-            </div>
+            <TasteTwinsSection compactHeader />
           )}
         </section>
       )}

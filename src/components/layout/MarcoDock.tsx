@@ -77,7 +77,7 @@ const RIGHT_TABS: TabDef[] = [
 ];
 
 // Full-screen / modal flows where the dock should not show.
-const HIDE_ON = ["/i-cooked", "/create", "/auth", "/connect", "/onboarding", "/login", "/recipes/new", "/join", "/potluck/"];
+const HIDE_ON = ["/i-cooked", "/create", "/auth", "/connect", "/onboarding", "/login", "/recipes/new", "/join", "/potluck/", "/duel"];
 
 const ALL_DOCK_ROUTES = ["/kitchen", "/recipes", "/discover", "/meal-plan", "/grocery", "/create"];
 
