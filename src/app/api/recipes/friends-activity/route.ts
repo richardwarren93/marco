@@ -42,38 +42,36 @@ export async function GET(request: Request) {
     const targetIds = single ? [friendParam] : friendIds;
     const recipeLimit = single ? 200 : 60;
 
-    // 2. Get friend profiles
-    const { data: profiles } = await admin
-      .from("user_profiles")
-      .select("user_id, display_name, avatar_url")
-      .in("user_id", targetIds);
-
-    const profileMap = new Map(
-      (profiles || []).map((p) => [p.user_id, p])
-    );
-
-    // 3. Get friends' recent recipes (saved by them)
-    const { data: friendRecipes } = await admin
-      .from("recipes")
-      .select("id, user_id, title, description, tags, image_url, source_platform, prep_time_minutes, cook_time_minutes, servings, meal_type, created_at")
-      .in("user_id", targetIds)
-      .order("created_at", { ascending: false })
-      .limit(recipeLimit);
-
-    // 4. Get friends' recent meal plans to see what they're cooking
+    // 2-4. Fetch friend profiles, recent recipes, and recent meal plans in parallel
     const thirtyDaysAgo = new Date();
     thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
     const thirtyDaysFromNow = new Date();
     thirtyDaysFromNow.setDate(thirtyDaysFromNow.getDate() + 14);
 
-    const { data: friendMealPlans } = await admin
-      .from("meal_plans")
-      .select("recipe_id, user_id, planned_date, meal_type")
-      .in("user_id", targetIds)
-      .gte("planned_date", thirtyDaysAgo.toISOString().split("T")[0])
-      .lte("planned_date", thirtyDaysFromNow.toISOString().split("T")[0])
-      .order("planned_date", { ascending: false })
-      .limit(100);
+    const [{ data: profiles }, { data: friendRecipes }, { data: friendMealPlans }] = await Promise.all([
+      admin
+        .from("user_profiles")
+        .select("user_id, display_name, avatar_url")
+        .in("user_id", targetIds),
+      admin
+        .from("recipes")
+        .select("id, user_id, title, description, tags, image_url, source_platform, prep_time_minutes, cook_time_minutes, servings, meal_type, created_at")
+        .in("user_id", targetIds)
+        .order("created_at", { ascending: false })
+        .limit(recipeLimit),
+      admin
+        .from("meal_plans")
+        .select("recipe_id, user_id, planned_date, meal_type")
+        .in("user_id", targetIds)
+        .gte("planned_date", thirtyDaysAgo.toISOString().split("T")[0])
+        .lte("planned_date", thirtyDaysFromNow.toISOString().split("T")[0])
+        .order("planned_date", { ascending: false })
+        .limit(100),
+    ]);
+
+    const profileMap = new Map(
+      (profiles || []).map((p) => [p.user_id, p])
+    );
 
     // 5. Get recipe details for meal plan recipes not already in friendRecipes
     const friendRecipeIds = new Set((friendRecipes || []).map((r) => r.id));
@@ -143,14 +141,17 @@ export async function GET(request: Request) {
       return b.created_at.localeCompare(a.created_at);
     });
 
-    return NextResponse.json({
-      recipes: enriched,
-      friends: (profiles || []).map((p) => ({
-        user_id: p.user_id,
-        display_name: p.display_name,
-        avatar_url: p.avatar_url,
-      })),
-    });
+    return NextResponse.json(
+      {
+        recipes: enriched,
+        friends: (profiles || []).map((p) => ({
+          user_id: p.user_id,
+          display_name: p.display_name,
+          avatar_url: p.avatar_url,
+        })),
+      },
+      { headers: { "Cache-Control": "private, max-age=30, stale-while-revalidate=60" } }
+    );
   } catch (error) {
     console.error("Friends activity error:", error);
     return NextResponse.json(

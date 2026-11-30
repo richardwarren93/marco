@@ -1,16 +1,22 @@
 "use client";
 
 import { useEffect, useState, useMemo, useRef } from "react";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import useSWR from "swr";
 import { apiFetcher } from "@/lib/hooks/use-data";
 import type { GroceryItem as GroceryItemType, GroceryList as GroceryListType } from "@/types";
 import GroceryItem from "./GroceryItem";
 import SharedRecipeCard from "@/components/recipes/SharedRecipeCard";
-import AddItemSheet from "./AddItemSheet";
-import EditItemSheet from "./EditItemSheet";
-import OrderOnlineSheet from "./OrderOnlineSheet";
 import { BUTTER, CREAM_WARM, DISPLAY, HAND, INK, INK_MUTED, INK_SOFT, LIME, PAPER, SURFACE, TOMATO, TOMATO_DARK } from "@/lib/theme";
+
+const AddItemSheet = dynamic(() => import("./AddItemSheet"), { ssr: false });
+const EditItemSheet = dynamic(() => import("./EditItemSheet"), { ssr: false });
+const OrderOnlineSheet = dynamic(() => import("./OrderOnlineSheet"), { ssr: false });
+
+// In-memory cache of cost estimates keyed by sorted item signature so checking
+// and unchecking items never triggers repeated Claude Haiku calls.
+const costEstimateCache = new Map<string, { total_low: number; total_high: number; annual_cashback: number }>();
 
 // ─── Category config ──────────────────────────────────────────────────────────
 const CATEGORY_CONFIG: Record<string, { label: string; emoji: string }> = {
@@ -219,7 +225,18 @@ export default function GroceryList() {
         body: JSON.stringify({ date_start: dateRange.start, date_end: dateRange.end }),
       });
       if (!res.ok) return;
-      await mutateGrocery();
+      const data = await res.json();
+      // Hydrate SWR cache straight from the POST response instead of firing a
+      // redundant second GET /api/grocery-list round-trip.
+      void mutateGrocery(
+        (cur: Record<string, unknown> | undefined) => ({
+          ...(cur ?? {}),
+          list: data.list,
+          items: data.items,
+          meal_plan_changed: false,
+        }),
+        { revalidate: false }
+      );
     } catch {
       // Silently fail
     } finally {
@@ -239,7 +256,15 @@ export default function GroceryList() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
-      await mutateGrocery();
+      void mutateGrocery(
+        (cur: Record<string, unknown> | undefined) => ({
+          ...(cur ?? {}),
+          list: data.list,
+          items: data.items,
+          meal_plan_changed: false,
+        }),
+        { revalidate: false }
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to generate");
     } finally {
@@ -318,20 +343,40 @@ export default function GroceryList() {
     }
   }
 
-  // ── Save edit ──────────────────────────────────────────────────────────────
+  // ── Save edit (optimistic) ─────────────────────────────────────────────────
   async function handleSaveEdit(
     id: string,
     changes: { name?: string; amount?: string | null; unit?: string | null; category?: string | null }
   ) {
+    if (groceryData) {
+      const patch = (i: GroceryItemType) =>
+        i.id === id
+          ? {
+              ...i,
+              ...(changes.name !== undefined ? { name_override: changes.name } : {}),
+              ...(changes.amount !== undefined ? { amount_override: changes.amount } : {}),
+              ...(changes.unit !== undefined ? { unit_override: changes.unit } : {}),
+              ...(changes.category !== undefined ? { category_override: changes.category } : {}),
+            }
+          : i;
+      void mutateGrocery(
+        {
+          ...groceryData,
+          items: (groceryData.items ?? []).map(patch),
+          householdItems: (groceryData.householdItems ?? []).map(patch),
+        },
+        false
+      );
+    }
     try {
-      await fetch("/api/grocery-list/items", {
+      const res = await fetch("/api/grocery-list/items", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id, ...changes }),
       });
-      await mutateGrocery();
+      if (!res.ok) await mutateGrocery();
     } catch {
-      // ignore
+      await mutateGrocery();
     }
   }
 
@@ -453,38 +498,59 @@ export default function GroceryList() {
   // with the brand strike-through line so the user sees what's already done.
   const filteredItems = activeItems;
 
-  // Auto-fetch cost summary when items change
+  // Auto-fetch cost summary with debounce + in-memory cache so checking items
+  // off rapidly in the grocery store never spams POST /api/grocery-list/cost.
   const toBuyItems = useMemo(() => activeItems.filter((i) => !i.checked), [activeItems]);
+  const toBuySignature = useMemo(
+    () =>
+      toBuyItems
+        .map((i) => `${(i.name_override ?? i.name).toLowerCase()}|${i.amount_override ?? i.amount ?? ""}|${i.unit_override ?? i.unit ?? ""}`)
+        .sort()
+        .join(";"),
+    [toBuyItems]
+  );
   useEffect(() => {
-    if (toBuyItems.length === 0) { setCostSummary(null); return; }
+    if (toBuyItems.length === 0) { setCostSummary(null); setCostLoading(false); return; }
+    const cached = costEstimateCache.get(toBuySignature);
+    if (cached) {
+      setCostSummary(cached);
+      setCostLoading(false);
+      return;
+    }
     let cancelled = false;
-    setCostLoading(true);
-    fetch("/api/grocery-list/cost", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        items: toBuyItems.map((i) => ({
-          name: i.name_override ?? i.name,
-          amount: i.amount_override ?? i.amount,
-          unit: i.unit_override ?? i.unit,
-          category: i.category_override ?? i.category,
-        })),
-      }),
-    })
-      .then((r) => r.json())
-      .then((data) => {
-        if (!cancelled && data.total_low != null) {
-          setCostSummary({
-            total_low: data.total_low,
-            total_high: data.total_high,
-            annual_cashback: data.annual_cashback,
-          });
-        }
+    const timer = setTimeout(() => {
+      if (cancelled) return;
+      setCostLoading(true);
+      fetch("/api/grocery-list/cost", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          items: toBuyItems.map((i) => ({
+            name: i.name_override ?? i.name,
+            amount: i.amount_override ?? i.amount,
+            unit: i.unit_override ?? i.unit,
+            category: i.category_override ?? i.category,
+          })),
+        }),
       })
-      .catch(() => {})
-      .finally(() => { if (!cancelled) setCostLoading(false); });
-    return () => { cancelled = true; };
-  }, [toBuyItems.length]); // Re-fetch when item count changes
+        .then((r) => r.json())
+        .then((data) => {
+          if (!cancelled && data.total_low != null) {
+            const summary = {
+              total_low: data.total_low,
+              total_high: data.total_high,
+              annual_cashback: data.annual_cashback,
+            };
+            costEstimateCache.set(toBuySignature, summary);
+            setCostSummary(summary);
+          }
+        })
+        .catch(() => {})
+        .finally(() => { if (!cancelled) setCostLoading(false); });
+    }, 600);
+    return () => { cancelled = true; clearTimeout(timer); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [toBuySignature]);
 
   // Group by category — use canonical key so legacy aliases collapse together
   const groupedByCategory = useMemo(() => {
@@ -1075,28 +1141,34 @@ export default function GroceryList() {
         </div>
       )}
 
-      {/* Sheets */}
-      <AddItemSheet
-        isOpen={addSheetOpen}
-        listId={list?.id ?? null}
-        dateStart={dateRange.start}
-        dateEnd={dateRange.end}
-        onClose={() => setAddSheetOpen(false)}
-        onAdd={handleItemAdded}
-      />
+      {/* Sheets — conditionally mounted so chunks stay out of initial load */}
+      {addSheetOpen && (
+        <AddItemSheet
+          isOpen={addSheetOpen}
+          listId={list?.id ?? null}
+          dateStart={dateRange.start}
+          dateEnd={dateRange.end}
+          onClose={() => setAddSheetOpen(false)}
+          onAdd={handleItemAdded}
+        />
+      )}
 
-      <EditItemSheet
-        item={editItem}
-        onClose={() => setEditItem(null)}
-        onSave={handleSaveEdit}
-        onDelete={handleDelete}
-      />
+      {editItem && (
+        <EditItemSheet
+          item={editItem}
+          onClose={() => setEditItem(null)}
+          onSave={handleSaveEdit}
+          onDelete={handleDelete}
+        />
+      )}
 
-      <OrderOnlineSheet
-        isOpen={orderOnlineOpen}
-        onClose={() => setOrderOnlineOpen(false)}
-        items={allItems}
-      />
+      {orderOnlineOpen && (
+        <OrderOnlineSheet
+          isOpen={orderOnlineOpen}
+          onClose={() => setOrderOnlineOpen(false)}
+          items={allItems}
+        />
+      )}
     </div>
   );
 }

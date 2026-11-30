@@ -24,8 +24,20 @@ export default function Providers({ children }: { children: React.ReactNode }) {
     <SWRConfig
       value={{
         revalidateOnFocus: false,
-        dedupingInterval: 5000,
-        fetcher: (url: string) => fetch(url).then((r) => r.json()),
+        revalidateOnReconnect: false,
+        dedupingInterval: 15000,
+        keepPreviousData: true,
+        errorRetryCount: 2,
+        shouldRetryOnError: (err: { status?: number }) => (err?.status ?? 500) >= 500,
+        fetcher: async (url: string) => {
+          const r = await fetch(url);
+          if (!r.ok) {
+            const err = new Error(`Request failed: ${r.status}`) as Error & { status?: number };
+            err.status = r.status;
+            throw err;
+          }
+          return r.json();
+        },
       }}
     >
       {/* Reduce Motion is honoured by the MotionConfig that now sits with the

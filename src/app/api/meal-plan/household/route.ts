@@ -46,30 +46,33 @@ export async function GET(request: NextRequest) {
 
   const memberIds = members.map((m: any) => m.user_id);
 
-  // Get profiles for name tagging
-  const { data: profiles } = await admin
-    .from("user_profiles")
-    .select("user_id, display_name")
-    .in("user_id", memberIds);
+  // Fetch profiles and meal plans in parallel
+  const [{ data: profiles }, { data: plans }] = await Promise.all([
+    admin
+      .from("user_profiles")
+      .select("user_id, display_name")
+      .in("user_id", memberIds),
+    admin
+      .from("meal_plans")
+      .select("*, recipe:recipes(*)")
+      .in("user_id", memberIds)
+      .gte("planned_date", start)
+      .lte("planned_date", end)
+      .order("planned_date", { ascending: true }),
+  ]);
 
   const profileMap = new Map(
-    (profiles || []).map((p: any) => [p.user_id, p.display_name])
+    (profiles || []).map((p: { user_id: string; display_name: string | null }) => [p.user_id, p.display_name])
   );
 
-  // Fetch their meal plans in the date range
-  const { data: plans } = await admin
-    .from("meal_plans")
-    .select("*, recipe:recipes(*)")
-    .in("user_id", memberIds)
-    .gte("planned_date", start)
-    .lte("planned_date", end)
-    .order("planned_date", { ascending: true });
-
   // Tag each plan with the owner's name
-  const taggedPlans = (plans || []).map((plan: any) => ({
+  const taggedPlans = (plans || []).map((plan: { user_id: string }) => ({
     ...plan,
     owner_name: profileMap.get(plan.user_id) || "Housemate",
   }));
 
-  return NextResponse.json({ plans: taggedPlans });
+  return NextResponse.json(
+    { plans: taggedPlans },
+    { headers: { "Cache-Control": "private, max-age=15, stale-while-revalidate=30" } }
+  );
 }

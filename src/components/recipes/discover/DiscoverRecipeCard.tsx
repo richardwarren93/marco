@@ -1,5 +1,6 @@
 "use client";
 
+import { memo } from "react";
 import { MealTypeIcon } from "@/components/icons/MealIcons";
 import TomatoFlourish from "@/components/brand/TomatoFlourish";
 import { CREAM_WARM, INK, INK_MUTED, INK_SOFT, MUSTARD, PAPER, TOMATO } from "@/lib/theme";
@@ -38,7 +39,7 @@ interface Props {
 }
 
 
-export default function DiscoverRecipeCard({
+const DiscoverRecipeCard = memo(function DiscoverRecipeCard({
   recipe,
   onTap,
   onSave,
@@ -61,7 +62,7 @@ export default function DiscoverRecipeCard({
         background: PAPER,
         border: `2.5px solid ${INK}`,
         boxShadow: `4px 5px 0 ${INK}`,
-        animation: `cardPop 0.4s ease ${index * 40}ms both`,
+        animation: `cardPop 0.35s ease ${Math.min(index, 6) * 35}ms both`,
       }}
     >
       {/* ── Image ─────────────────────────────────────────────── */}
@@ -72,7 +73,9 @@ export default function DiscoverRecipeCard({
             src={image_url}
             alt={title}
             referrerPolicy="no-referrer"
-            loading="lazy"
+            loading={index < 2 ? "eager" : "lazy"}
+            fetchPriority={index < 2 ? "high" : undefined}
+            decoding="async"
             className="absolute inset-0 w-full h-full object-cover"
             onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }}
           />
@@ -160,7 +163,7 @@ export default function DiscoverRecipeCard({
               >
                 {savedByAvatar ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={savedByAvatar} alt={firstName} referrerPolicy="no-referrer" className="w-full h-full object-cover" />
+                  <img src={savedByAvatar} alt={firstName} loading="lazy" decoding="async" referrerPolicy="no-referrer" className="w-full h-full object-cover" />
                 ) : (
                   <span style={{ fontSize: "9px", fontWeight: 700, color: PAPER }}>
                     {firstName.charAt(0).toUpperCase()}
@@ -200,4 +203,6 @@ export default function DiscoverRecipeCard({
       </div>
     </div>
   );
-}
+});
+
+export default DiscoverRecipeCard;

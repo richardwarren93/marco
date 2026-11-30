@@ -33,71 +33,53 @@ export async function GET() {
 
   const admin = createAdminClient();
 
-  // Run all queries in parallel
+  // Run all independent queries in parallel (using head: true counts wherever
+  // only row counts are needed, and removing the blocking inline await on collections).
   const [
     recipesRes,
     mealPlansRes,
     cookingLogsRes,
     collectionsRes,
-    collectionRecipesRes,
     friendsRes,
     tomatoRes,
     petRes,
     goalCompletionsRes,
     sharesRes,
   ] = await Promise.all([
-    // All user recipes with tags and meal_type
     admin.from("recipes").select("id, tags, meal_type").eq("user_id", user.id),
-
-    // All meal plans
-    admin.from("meal_plans").select("id, planned_date").eq("user_id", user.id),
-
-    // All cooking logs
-    admin.from("cooking_logs").select("id, recipe_id, cooked_at, image_url").eq("user_id", user.id),
-
-    // Collections count
+    admin.from("meal_plans").select("planned_date").eq("user_id", user.id),
+    admin.from("cooking_logs").select("recipe_id, cooked_at, image_url").eq("user_id", user.id),
     admin.from("collections").select("id").eq("user_id", user.id),
-
-    // Collection recipe entries
-    admin
-      .from("collection_recipes")
-      .select("id, collection_id")
-      .in(
-        "collection_id",
-        // Subquery: get user's collection IDs
-        (await admin.from("collections").select("id").eq("user_id", user.id)).data?.map((c) => c.id) || []
-      ),
-
-    // Friends
     admin
       .from("friendships")
-      .select("id")
+      .select("id", { count: "exact", head: true })
       .or(`user_id.eq.${user.id},friend_id.eq.${user.id}`)
       .eq("status", "accepted"),
-
-    // Tomato balance
-    admin.from("user_profiles").select("tomato_balance").eq("user_id", user.id).single(),
-
-    // Pet feedings
+    admin.from("user_profiles").select("tomato_balance").eq("user_id", user.id).maybeSingle(),
     admin.from("user_pets").select("total_feedings").eq("user_id", user.id).maybeSingle(),
-
-    // Weeks where goal was completed (from tomato transactions)
     admin
       .from("tomato_transactions")
-      .select("id")
+      .select("id", { count: "exact", head: true })
       .eq("user_id", user.id)
       .eq("reason", "weekly_goal_complete"),
-
-    // Recipe shares sent
-    admin.from("recipe_shares").select("id").eq("shared_by_user_id", user.id),
+    admin.from("recipe_shares").select("id", { count: "exact", head: true }).eq("shared_by_user_id", user.id),
   ]);
 
   const recipes = recipesRes.data || [];
   const mealPlans = mealPlansRes.data || [];
   const cookingLogs = cookingLogsRes.data || [];
   const collections = collectionsRes.data || [];
-  const collectionRecipes = collectionRecipesRes.data || [];
-  const friends = friendsRes.data || [];
+  const collectionIds = collections.map((c) => c.id);
+
+  // Only query collection_recipes if the user actually has collections (head count only).
+  let recipesInCollections = 0;
+  if (collectionIds.length > 0) {
+    const { count } = await admin
+      .from("collection_recipes")
+      .select("id", { count: "exact", head: true })
+      .in("collection_id", collectionIds);
+    recipesInCollections = count ?? 0;
+  }
 
   // ── Compute recipe stats ──
   const uniqueCuisines = new Set<string>();
@@ -143,7 +125,7 @@ export async function GET() {
   const totalCookPhotos = cookingLogs.filter((l) => l.image_url).length;
 
   // Cooking streak — consecutive weeks meeting goal
-  const weeksGoalMet = (goalCompletionsRes.data || []).length;
+  const weeksGoalMet = goalCompletionsRes.count ?? 0;
 
   // For streak calculation, group cooks by week and see how many consecutive recent weeks had goal met
   // Simplified: use goal completion transactions as proxy
@@ -191,10 +173,10 @@ export async function GET() {
     uniqueRecipesCooked,
 
     totalCollections: collections.length,
-    recipesInCollections: collectionRecipes.length,
+    recipesInCollections,
 
-    totalFriends: friends.length,
-    recipesShared: (sharesRes.data || []).length,
+    totalFriends: friendsRes.count ?? 0,
+    recipesShared: sharesRes.count ?? 0,
 
     totalTomatoes: tomatoRes.data?.tomato_balance || 0,
     petFeedings: petRes.data?.total_feedings || 0,
@@ -206,5 +188,8 @@ export async function GET() {
   const earned = progress.filter((p) => p.earned).length;
   const total = progress.length;
 
-  return NextResponse.json({ progress, stats, earned, total });
+  return NextResponse.json(
+    { progress, stats, earned, total },
+    { headers: { "Cache-Control": "private, max-age=60, stale-while-revalidate=120" } }
+  );
 }

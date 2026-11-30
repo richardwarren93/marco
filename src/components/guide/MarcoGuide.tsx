@@ -111,7 +111,7 @@ export default function MarcoGuide() {
 
   const shown = SHOW_ON.includes(pathname);
   // A fresh refreshInterval identity after each chat send re-arms SWR's poll.
-  const { data, mutate } = useSWR<{ done: Done; uid?: string; epoch?: string | null }>(shown ? "/api/quests" : null, fetcher, { revalidateOnFocus: true, revalidateOnMount: true, refreshInterval: 0 });
+  const { data, mutate } = useSWR<{ done: Done; uid?: string; epoch?: string | null }>(shown ? "/api/quests" : null, fetcher, { revalidateOnFocus: false, dedupingInterval: 15000, refreshInterval: 0 });
   const done = data?.done;
   const uid = data?.uid;
 
@@ -134,7 +134,8 @@ export default function MarcoGuide() {
     });
   }
 
-  const { data: imsg, mutate: mutateImsg } = useSWR<{ linked: boolean; marcoNumber: string | null }>(shown && !done?.graduate ? "/api/imessage/link" : null, fetcher);
+  const needsGuide = Boolean(shown && done && !done.graduate);
+  const { data: imsg, mutate: mutateImsg } = useSWR<{ linked: boolean; marcoNumber: string | null }>(needsGuide ? "/api/imessage/link" : null, fetcher);
   const canTextMarco = Boolean(imsg?.marcoNumber && !imsg?.linked && !done?.linked);
 
   // Plan only makes sense once there's a recipe to plan; 1:1 text linking only
@@ -148,17 +149,17 @@ export default function MarcoGuide() {
   const active = done && skipsLoaded ? STEPS.find((s) => applicable(s) && !done[s.key] && !skipped.includes(s.key)) ?? null : null;
   const holding = !!(planned || reveal || spin); // finish the current beat before advancing
 
-  useEffect(() => { if (shown) void mutate(); }, [pathname]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (shown && !done?.graduate) void mutate(); }, [pathname]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Diets + allergies (saved earlier, or from this session) — the duel and the
-  // reel respect them. A late load never overwrites chips you already tapped.
+  // Diets + allergies (saved earlier, or from this session) — only fetch when
+  // the guide is actually active for a non-graduated user.
   useEffect(() => {
-    if (!shown) return;
+    if (!needsGuide) return;
     void Promise.all([fetch("/api/user/dietary").then((r) => (r.ok ? r.json() : null)), fetch("/api/user/allergies").then((r) => (r.ok ? r.json() : null))])
       .then(([d, a]) => { if (touched.current) return; if (Array.isArray(d?.filters)) setDiets(d.filters); if (Array.isArray(a?.allergies)) setAllergies(a.allergies); })
       .catch(() => {})
       .finally(() => setAroundLoaded(true));
-  }, [shown]);
+  }, [needsGuide]);
   const { data: elig } = useSWR<{ slugs: string[] }>(shown && active?.key === "recipe" ? "/api/recipes/seed" : null, fetcher);
   const reel = useMemo(() => SURPRISES.filter((s) => elig?.slugs?.includes(s.slug)), [elig]);
   const { data: planRecipe } = useSWR<{ recipe: { id: string; title: string; image_url: string | null } | null }>(shown && (active?.key === "plan" || active?.key === "graduate") ? "/api/guide/plan" : null, fetcher);

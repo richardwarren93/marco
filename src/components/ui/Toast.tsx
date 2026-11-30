@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useState, useCallback, useEffect, useRef } from "react";
+import { createContext, useContext, useState, useCallback, useEffect, useMemo, useRef } from "react";
 import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import type { ToastItem, ToastVariant } from "./ToastLayer";
@@ -97,8 +97,10 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     else setTimeout(warm, 2000);
   }, [mayToast]);
 
+  const contextValue = useMemo(() => ({ showToast }), [showToast]);
+
   return (
-    <ToastContext.Provider value={{ showToast }}>
+    <ToastContext.Provider value={contextValue}>
       {children}
 
       {/* Mounted while any toast exists — including one that is on its way

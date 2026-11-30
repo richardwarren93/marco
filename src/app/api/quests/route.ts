@@ -41,21 +41,26 @@ export async function GET() {
   // An onboarding reset (guide.reset_at) replays the whole guide: nobody's a
   // veteran, and only recipes/plans/cooks/people from after it count.
   const resetAt = typeof g.reset_at === "string" && !Number.isNaN(Date.parse(g.reset_at)) ? g.reset_at : null;
-
-  const [recipes, cooks, plans, linked] = await Promise.all([
-    count(admin, "recipes", uid, resetAt),
-    count(admin, "cooks", uid, resetAt),
-    count(admin, "meal_plans", uid, resetAt),
-    (async () => { try { const r = await admin.from("imessage_links").select("user_id", { head: true, count: "exact" }).eq("user_id", uid); return (r.count ?? 0) > 0; } catch { return false; } })(),
-  ]);
-
   const veteran = !resetAt && Date.parse(user.created_at) < ONBOARDING_V2_AT;
   const tastePicks = Array.isArray(tp.taste_picks) ? (tp.taste_picks as unknown[]).length : 0;
 
+  // Fast path: once the user has already graduated (and not reset), MarcoGuide
+  // has nothing left to show — skip the 3 extra table counts that only drive
+  // first-run guide progression.
+  const alreadyGraduated = g.graduated === true && !resetAt;
+  const [recipes, cooks, plans, linked] = alreadyGraduated
+    ? [1, 0, 1, false]
+    : await Promise.all([
+        count(admin, "recipes", uid, resetAt),
+        count(admin, "cooks", uid, resetAt),
+        count(admin, "meal_plans", uid, resetAt),
+        (async () => { try { const r = await admin.from("imessage_links").select("user_id", { head: true, count: "exact" }).eq("user_id", uid); return (r.count ?? 0) > 0; } catch { return false; } })(),
+      ]);
+
   const done: Record<string, boolean> = {
     // chapter 1 — your kitchen
-    allergies: g.allergies === true,
-    taste: tastePicks > 0,
+    allergies: g.allergies === true || alreadyGraduated,
+    taste: tastePicks > 0 || alreadyGraduated,
     recipe: recipes > 0,
     plan: plans > 0 || cooks > 0 || veteran || g.graduated === true,
     graduate: g.graduated === true || cooks > 0 || veteran,
@@ -66,7 +71,10 @@ export async function GET() {
   };
   // epoch: the client scopes its per-device step skips to it, so a reset also
   // forgets skips made before it.
-  return NextResponse.json({ done, uid, epoch: resetAt }, { headers: { "Cache-Control": "private, no-store" } });
+  return NextResponse.json(
+    { done, uid, epoch: resetAt },
+    { headers: { "Cache-Control": alreadyGraduated ? "private, max-age=60" : "private, no-store" } }
+  );
 }
 
 // Mark the "you answered" steps that have no natural data signal.

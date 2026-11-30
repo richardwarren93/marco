@@ -6,6 +6,7 @@
 // photography masonry feed.
 
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import useSWR from "swr";
@@ -13,10 +14,12 @@ import { useGuideActive } from "@/components/guide/guideStore";
 import PageHeader from "@/components/layout/PageHeader";
 import TodaySpotlight, { type SpotlightItem } from "@/components/kitchen/TodaySpotlight";
 import RecipeMasonryCard, { type MasonryRecipeItem } from "@/components/kitchen/RecipeMasonryCard";
-import TableLobby, { type LobbyPotluck } from "@/components/social/TableLobby";
+import type { LobbyPotluck } from "@/components/social/TableLobby";
 import { useDiscoverSave } from "@/components/recipes/discover/useDiscoverSave";
 import type { Cook, Crew, TableMember } from "@/lib/social";
 import { BUTTER, DISPLAY, HAND, INK, INK_SOFT, LIME, PAPER, SURFACE, TOMATO } from "@/lib/theme";
+
+const TableLobby = dynamic(() => import("@/components/social/TableLobby"), { ssr: false });
 
 const DISP = DISPLAY;
 const SANS = "system-ui, -apple-system, sans-serif";
@@ -216,22 +219,30 @@ export default function KitchenHub() {
   }, []);
 
   const { data, error, mutate } = useSWR<KitchenData>(`/api/kitchen?today=${today}`, fetcher, {
-    revalidateOnFocus: true,
-    focusThrottleInterval: 30000,
+    revalidateOnFocus: false,
+    dedupingInterval: 15000,
   });
-  const { data: hh } = useSWR<HouseholdData>("/api/household", fetcher, { revalidateOnFocus: false });
+  const { data: hh } = useSWR<HouseholdData>("/api/household", fetcher, {
+    revalidateOnFocus: false,
+    dedupingInterval: 30000,
+  });
   const { data: discover } = useSWR<DiscoverResponse>("/api/recipes/discover", fetcher, {
     revalidateOnFocus: false,
     dedupingInterval: 60000,
   });
-  const { data: tableData } = useSWR<TableResponse>("/api/table", fetcher, {
-    revalidateOnFocus: false,
-    dedupingInterval: 30000,
-  });
+  // Only fetch /api/table once the user switches to Friends or Tables (never needed on Home).
+  const { data: tableData } = useSWR<TableResponse>(
+    tab === "friends" || tab === "tables" ? "/api/table" : null,
+    fetcher,
+    {
+      revalidateOnFocus: false,
+      dedupingInterval: 30000,
+    }
+  );
   const { data: friendsAct } = useSWR<FriendsActivityResponse>(
     tab === "friends" ? "/api/recipes/friends-activity" : null,
     fetcher,
-    { revalidateOnFocus: false }
+    { revalidateOnFocus: false, dedupingInterval: 30000 }
   );
 
   const { savedIds, savingIds, handleSave } = useDiscoverSave();
@@ -422,8 +433,13 @@ export default function KitchenHub() {
   }, [homeItems]);
 
   const activeMasonry = tab === "home" ? homeItems : friendItems;
-  const leftCol = activeMasonry.filter((_, i) => i % 2 === 0);
-  const rightCol = activeMasonry.filter((_, i) => i % 2 === 1);
+  const { leftCol, rightCol } = useMemo(
+    () => ({
+      leftCol: activeMasonry.filter((_, i) => i % 2 === 0),
+      rightCol: activeMasonry.filter((_, i) => i % 2 === 1),
+    }),
+    [activeMasonry]
+  );
 
   return (
     <div

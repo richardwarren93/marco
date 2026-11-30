@@ -69,7 +69,7 @@ export default function RootLayout({
     // iOS WebView extends under the home indicator, and any strip the body
     // doesn't cover (there, or in a rubber-band overscroll) showed up white.
     <html lang="en" className={`${geistSans.variable} ${fraunces.variable} ${caveat.variable} bg-[var(--cream)]`}>
-      <body className={`${geistSans.variable} ${fraunces.variable} ${caveat.variable} font-sans antialiased bg-[var(--cream)] text-[var(--ink)] h-full flex flex-col overscroll-none`}>
+      <body className="font-sans antialiased bg-[var(--cream)] text-[var(--ink)] h-full flex flex-col overscroll-none">
         {/* Prevent pinch-to-zoom and visual-viewport scroll on iOS PWA */}
         <Script id="prevent-zoom" strategy="afterInteractive">{`
           document.addEventListener('gesturestart', function(e) { if (!location.pathname.startsWith('/connect')) e.preventDefault(); }, { passive: false });

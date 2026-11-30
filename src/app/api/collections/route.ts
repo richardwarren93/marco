@@ -25,44 +25,38 @@ export async function GET() {
     if (error) throw error;
 
     if (!cols || cols.length === 0) {
-      return NextResponse.json({ collections: [] }, {
+      return NextResponse.json({ collections: [], recipe_ids: [] }, {
         headers: { "Cache-Control": "private, max-age=30, stale-while-revalidate=60" },
       });
     }
 
-    // Two bulk queries instead of 3 per collection (N+1 → 2 total)
+    // Single bulk query computes counts, preview images, AND distinct recipe IDs
+    // (previously ran 2 overlapping collection_recipes scans + a 3rd via /api/collections/recipe-ids).
     const colIds = cols.map((c) => c.id);
 
-    const [{ data: allCR }, { data: previewCR }] = await Promise.all([
-      // Count: get all collection_recipes for these collections
-      admin
-        .from("collection_recipes")
-        .select("collection_id")
-        .in("collection_id", colIds),
-      // Preview images: get recent recipe IDs per collection (we'll take first 4 per group)
-      admin
-        .from("collection_recipes")
-        .select("collection_id, recipe:recipes(image_url)")
-        .in("collection_id", colIds)
-        .order("added_at", { ascending: false }),
-    ]);
+    const { data: rows } = await admin
+      .from("collection_recipes")
+      .select("collection_id, recipe_id, recipe:recipes(image_url)")
+      .in("collection_id", colIds)
+      .order("added_at", { ascending: false });
 
-    // Build counts map
     const countMap = new Map<string, number>();
-    for (const row of allCR || []) {
-      countMap.set(row.collection_id, (countMap.get(row.collection_id) || 0) + 1);
-    }
-
-    // Build preview images map (max 4 per collection)
     const previewMap = new Map<string, string[]>();
-    for (const row of previewCR || []) {
+    const recipeIdSet = new Set<string>();
+
+    for (const row of rows || []) {
       const colId = row.collection_id;
+      countMap.set(colId, (countMap.get(colId) || 0) + 1);
+      if (row.recipe_id) recipeIdSet.add(row.recipe_id);
+
       const images = previewMap.get(colId) || [];
-      const recipe = row.recipe as unknown as { image_url: string | null } | null;
-      const imgUrl = recipe?.image_url;
-      if (imgUrl && images.length < 4) {
-        images.push(imgUrl);
-        previewMap.set(colId, images);
+      if (images.length < 4) {
+        const recipe = row.recipe as unknown as { image_url: string | null } | null;
+        const imgUrl = recipe?.image_url;
+        if (imgUrl) {
+          images.push(imgUrl);
+          previewMap.set(colId, images);
+        }
       }
     }
 
@@ -72,9 +66,10 @@ export async function GET() {
       preview_images: previewMap.get(col.id) || [],
     }));
 
-    return NextResponse.json({ collections: withCountsAndPreviews }, {
-      headers: { "Cache-Control": "private, max-age=30, stale-while-revalidate=60" },
-    });
+    return NextResponse.json(
+      { collections: withCountsAndPreviews, recipe_ids: [...recipeIdSet] },
+      { headers: { "Cache-Control": "private, max-age=30, stale-while-revalidate=60" } }
+    );
   } catch (error) {
     console.error("Fetch collections error:", error);
     return NextResponse.json(

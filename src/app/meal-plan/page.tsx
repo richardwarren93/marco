@@ -1,17 +1,21 @@
 "use client";
 
-import { useEffect, useState, useCallback, useMemo, Suspense } from "react";
+import { useEffect, useState, useMemo, Suspense } from "react";
+import dynamic from "next/dynamic";
 import { useSearchParams, useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
-import { useRecipes, useMealPlans } from "@/lib/hooks/use-data";
-import ChooseMealsScreen from "@/components/meal-plan/ChooseMealsScreen";
-import ReviewMealsScreen from "@/components/meal-plan/ReviewMealsScreen";
+import { useRecipes, useMealPlans, useHouseholdSize } from "@/lib/hooks/use-data";
 import ScheduleScreen from "@/components/meal-plan/ScheduleScreen";
-import AssignDaysScreen, { type DayAssignment } from "@/components/meal-plan/AssignDaysScreen";
+import type { DayAssignment } from "@/components/meal-plan/AssignDaysScreen";
 import PageHeader from "@/components/layout/PageHeader";
 import KitchenSurface from "@/components/layout/KitchenSurface";
 import type { MealPlan, Recipe } from "@/types";
 import { useToast } from "@/components/ui/Toast";
+
+// Wizard steps are lazy-loaded so the default Schedule view stays light.
+const ChooseMealsScreen = dynamic(() => import("@/components/meal-plan/ChooseMealsScreen"), { ssr: false });
+const ReviewMealsScreen = dynamic(() => import("@/components/meal-plan/ReviewMealsScreen"), { ssr: false });
+const AssignDaysScreen = dynamic(() => import("@/components/meal-plan/AssignDaysScreen"), { ssr: false });
 
 function getMonday(date: Date): Date {
   const d = new Date(date);
@@ -82,14 +86,8 @@ function MealPlanInner() {
     };
   }, []);
 
-  // Household size for default servings
-  const [householdSize, setHouseholdSize] = useState(2);
-  useEffect(() => {
-    const sb = createClient();
-    sb.from("user_preferences").select("household_size").single().then(({ data }: { data: { household_size?: number } | null }) => {
-      if (data?.household_size) setHouseholdSize(data.household_size);
-    });
-  }, []);
+  // Household size for default servings (SWR-cached across navigations)
+  const { data: householdSize = 2 } = useHouseholdSize();
 
   const { data: recipesData = [], isLoading: recipesLoading } = useRecipes();
   const recipes: Recipe[] = recipesData;
@@ -148,9 +146,10 @@ function MealPlanInner() {
   async function handleAssignDone(assignments: DayAssignment[]) {
     await Promise.all(
       assignments.flatMap((a) =>
-        a.mealTypes.map((mt) => handleCalendarAdd(a.recipeId, a.dates, mt, a.servings))
+        a.mealTypes.map((mt) => handleCalendarAdd(a.recipeId, a.dates, mt, a.servings, true))
       )
     );
+    await mutateMealPlans();
     // Count total meal slots scheduled
     const totalSlots = assignments.reduce((sum, a) => sum + a.dates.length * a.mealTypes.length, 0);
     setSelectedIds(new Set());
@@ -171,6 +170,7 @@ function MealPlanInner() {
     dates: string[],
     mealType: string,
     servings?: number,
+    skipRevalidate = false,
   ) {
     // Server-side add (so the tomato award can't be farmed via direct DB writes).
     const res = await fetch("/api/meal-plan/add", {
@@ -184,7 +184,7 @@ function MealPlanInner() {
       return;
     }
     const data = await res.json().catch(() => ({}));
-    await mutateMealPlans();
+    if (!skipRevalidate) await mutateMealPlans();
     // Single-add "added to plan" toast is handled by AddMealSheet; here we surface
     // only the tomato earn (silent when capped/deduped).
     if (data?.awarded && data?.tomatoesEarned > 0) {
@@ -197,12 +197,37 @@ function MealPlanInner() {
     planId: string,
     updates: { meal_type?: string; recipe_id?: string; servings?: number }
   ) {
+    // Optimistically apply the edit to SWR cache for instant feedback.
+    if (mealPlanData) {
+      const nextRecipe = updates.recipe_id ? recipes.find((r) => r.id === updates.recipe_id) : undefined;
+      void mutateMealPlans(
+        {
+          ...mealPlanData,
+          plans: mealPlanData.plans.map((p) =>
+            p.id === planId
+              ? {
+                  ...p,
+                  ...(updates.meal_type ? { meal_type: updates.meal_type as MealPlan["meal_type"] } : {}),
+                  ...(updates.recipe_id !== undefined ? { recipe_id: updates.recipe_id } : {}),
+                  ...(updates.servings !== undefined ? { servings: updates.servings } : {}),
+                  ...(nextRecipe ? { recipe: nextRecipe } : {}),
+                }
+              : p
+          ),
+        },
+        false
+      );
+    }
     const { error: updateError } = await supabase
       .from("meal_plans")
       .update(updates)
       .eq("id", planId);
-    if (updateError) { setError(updateError.message); return; }
-    await mutateMealPlans();
+    if (updateError) {
+      setError(updateError.message);
+      await mutateMealPlans();
+      return;
+    }
+    void mutateMealPlans();
   }
 
   async function handleCalendarRemove(planId: string) {

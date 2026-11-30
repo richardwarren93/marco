@@ -35,30 +35,30 @@ export default function DiscoverPage() {
 }
 
 function DiscoverInner() {
-  const { data: recipes = [] } = useRecipes();
   const [addSheetOpen, setAddSheetOpen] = useState(false);
   const [addSheetRecipeId, setAddSheetRecipeId] = useState<string | null>(null);
   const [addSheetMealTypes, setAddSheetMealTypes] = useState<string[]>(["dinner"]);
   const [collectionRecipeId, setCollectionRecipeId] = useState<string | null>(null);
+  // Only load the user's recipe library if the AddMealSheet is actually opened.
+  const { data: recipes = [] } = useRecipes(undefined, addSheetOpen);
 
   const supabase = createClient();
   const today = useMemo(() => new Date().toISOString().split("T")[0], []);
   const weekStart = useMemo(() => getMonday(new Date()), []);
 
   async function handleAddToMealPlan(recipeId: string, dates: string[], mealType: string, servings?: number) {
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return;
-    await Promise.all(
-      dates.map((date) =>
-        supabase.from("meal_plans").insert({
-          user_id: user.id,
-          recipe_id: recipeId,
-          planned_date: date,
-          meal_type: mealType,
-          servings: servings ?? 1,
-          notes: null,
-        })
-      )
+    const { data: { session } } = await supabase.auth.getSession();
+    const userId = session?.user?.id;
+    if (!userId || dates.length === 0) return;
+    await supabase.from("meal_plans").insert(
+      dates.map((date) => ({
+        user_id: userId,
+        recipe_id: recipeId,
+        planned_date: date,
+        meal_type: mealType,
+        servings: servings ?? 1,
+        notes: null,
+      }))
     );
   }
 
@@ -75,22 +75,26 @@ function DiscoverInner() {
         onAddToCollection={(id) => setCollectionRecipeId(id)}
       />
 
-      <AddMealSheet
-        isOpen={addSheetOpen}
-        defaultDate={today}
-        defaultRecipeId={addSheetRecipeId ?? undefined}
-        defaultMealTypes={addSheetMealTypes}
-        weekStart={weekStart}
-        allRecipes={recipes}
-        onClose={() => { setAddSheetOpen(false); setAddSheetRecipeId(null); }}
-        onAdd={handleAddToMealPlan}
-      />
+      {addSheetOpen && (
+        <AddMealSheet
+          isOpen={addSheetOpen}
+          defaultDate={today}
+          defaultRecipeId={addSheetRecipeId ?? undefined}
+          defaultMealTypes={addSheetMealTypes}
+          weekStart={weekStart}
+          allRecipes={recipes}
+          onClose={() => { setAddSheetOpen(false); setAddSheetRecipeId(null); }}
+          onAdd={handleAddToMealPlan}
+        />
+      )}
 
-      <AddToCollectionModal
-        recipeId={collectionRecipeId ?? ""}
-        isOpen={!!collectionRecipeId}
-        onClose={() => setCollectionRecipeId(null)}
-      />
+      {collectionRecipeId && (
+        <AddToCollectionModal
+          recipeId={collectionRecipeId}
+          isOpen={true}
+          onClose={() => setCollectionRecipeId(null)}
+        />
+      )}
     </KitchenSurface>
   );
 }

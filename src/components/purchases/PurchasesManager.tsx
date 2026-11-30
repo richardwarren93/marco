@@ -13,6 +13,13 @@ export default function PurchasesManager() {
   const boundUserId = useRef<string | null>(null);
 
   useEffect(() => {
+    // RevenueCat is native-only (iOS/Android). Bail immediately on web so we
+    // don't fire a wasted Supabase auth.getUser() network call on every load.
+    const native = (window as unknown as {
+      Capacitor?: { isNativePlatform?: () => boolean };
+    }).Capacitor;
+    if (!native?.isNativePlatform?.()) return;
+
     const supabase = createClient();
     let cancelled = false;
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { memo } from "react";
 import Link from "next/link";
 import {
   BUTTER,
@@ -58,7 +59,7 @@ export interface MasonryRecipeItem {
   };
 }
 
-export default function RecipeMasonryCard({
+const RecipeMasonryCard = memo(function RecipeMasonryCard({
   item,
   index,
   guideAnchor,
@@ -103,7 +104,9 @@ export default function RecipeMasonryCard({
         <img
           src={safeSrc(item.image)}
           alt={item.title}
-          loading="lazy"
+          loading={index < 2 ? "eager" : "lazy"}
+          fetchPriority={index < 2 ? "high" : undefined}
+          decoding="async"
           referrerPolicy="no-referrer"
           className="absolute inset-0 h-full w-full object-cover"
         />
@@ -225,6 +228,9 @@ export default function RecipeMasonryCard({
           <img
             src={safeSrc(item.authorAvatarUrl)}
             alt=""
+            loading="lazy"
+            decoding="async"
+            referrerPolicy="no-referrer"
             style={{
               width: 22,
               height: 22,
@@ -280,4 +286,6 @@ export default function RecipeMasonryCard({
       )}
     </article>
   );
-}
+});
+
+export default RecipeMasonryCard;

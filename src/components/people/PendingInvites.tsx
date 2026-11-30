@@ -15,7 +15,6 @@ import { usePathname, useRouter } from "next/navigation";
 import { mutate } from "swr";
 import type { AuthChangeEvent, Session } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
-import { getCrewByCode, joinCrewByCode } from "@/lib/social";
 import { DISPLAY, INK, LIME, PAPER } from "@/lib/theme";
 
 export const PENDING_CREW_KEY = "marco_pending_crew";
@@ -46,6 +45,8 @@ function read(key: string): string | null {
 async function finishCrew(): Promise<boolean> {
   const code = read(PENDING_CREW_KEY);
   if (!code) return false;
+  // Lazy-load social helpers only when an invite actually exists in storage.
+  const { getCrewByCode, joinCrewByCode } = await import("@/lib/social");
   // A code that no longer matches a table never will — stop retrying it.
   const crew = await getCrewByCode(code).catch(() => undefined);
   if (crew === null) { drop(PENDING_CREW_KEY); return false; }

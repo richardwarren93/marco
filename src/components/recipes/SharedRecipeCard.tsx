@@ -1,6 +1,6 @@
 "use client";
 
-import { ReactNode, useEffect, useRef, useState } from "react";
+import { memo, ReactNode, useEffect, useRef, useState } from "react";
 import { MealTypeIcon } from "@/components/icons/MealIcons";
 import { DISPLAY } from "@/lib/theme";
 
@@ -55,7 +55,7 @@ export interface SharedRecipeCardProps {
   aspect?: string;
 }
 
-export default function SharedRecipeCard({
+const SharedRecipeCard = memo(function SharedRecipeCard({
   title,
   imageUrl,
   mealType,
@@ -77,7 +77,7 @@ export default function SharedRecipeCard({
         aspectRatio: aspect,
         border: "2px solid #171410",
         boxShadow: "0 10px 24px rgba(23,20,16,0.18)",
-        animation: `cardPop 0.4s ease ${index * 40}ms both`,
+        animation: `cardPop 0.35s ease ${Math.min(index, 6) * 35}ms both`,
       }}
       onClick={excluded ? undefined : onClick}
     >
@@ -88,7 +88,9 @@ export default function SharedRecipeCard({
           src={imageUrl}
           alt={title}
           referrerPolicy="no-referrer"
-          loading="lazy"
+          loading={index < 2 ? "eager" : "lazy"}
+          fetchPriority={index < 2 ? "high" : undefined}
+          decoding="async"
           className="absolute inset-0 w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.04]"
           onError={(e) => {
             (e.target as HTMLImageElement).style.display = "none";
@@ -188,7 +190,9 @@ export default function SharedRecipeCard({
       )}
     </div>
   );
-}
+});
+
+export default SharedRecipeCard;
 
 /**
  * Top-right action button. Fires the Marco punctum pulse the moment the

@@ -32,51 +32,58 @@ export async function GET() {
     .from("household_members")
     .select("household_id, role")
     .eq("user_id", user.id)
-    .single();
+    .maybeSingle();
 
   if (!membership) {
-    return NextResponse.json({ household: null });
+    return NextResponse.json(
+      { household: null },
+      { headers: { "Cache-Control": "private, max-age=30, stale-while-revalidate=60" } }
+    );
   }
 
-  // Fetch household details
-  const { data: household } = await admin
-    .from("households")
-    .select("*")
-    .eq("id", membership.household_id)
-    .single();
+  // Fetch household details + all members in parallel
+  const [{ data: household }, { data: members }] = await Promise.all([
+    admin.from("households").select("*").eq("id", membership.household_id).maybeSingle(),
+    admin
+      .from("household_members")
+      .select("*")
+      .eq("household_id", membership.household_id)
+      .order("joined_at", { ascending: true }),
+  ]);
 
   if (!household) {
-    return NextResponse.json({ household: null });
+    return NextResponse.json(
+      { household: null },
+      { headers: { "Cache-Control": "private, max-age=30, stale-while-revalidate=60" } }
+    );
   }
 
-  // Fetch all members with their profiles
-  const { data: members } = await admin
-    .from("household_members")
-    .select("*")
-    .eq("household_id", household.id)
-    .order("joined_at", { ascending: true });
-
   // Get profiles for all members
-  const memberUserIds = (members || []).map((m: any) => m.user_id);
-  const { data: profiles } = await admin
-    .from("user_profiles")
-    .select("*")
-    .in("user_id", memberUserIds);
+  const memberUserIds = (members || []).map((m: { user_id: string }) => m.user_id);
+  const { data: profiles } = memberUserIds.length
+    ? await admin
+        .from("user_profiles")
+        .select("user_id, display_name, avatar_url, friend_code")
+        .in("user_id", memberUserIds)
+    : { data: [] };
 
-  const profileMap = new Map((profiles || []).map((p: any) => [p.user_id, p]));
+  const profileMap = new Map((profiles || []).map((p: { user_id: string }) => [p.user_id, p]));
 
-  const membersWithProfiles = (members || []).map((m: any) => ({
+  const membersWithProfiles = (members || []).map((m: { user_id: string }) => ({
     ...m,
     profile: profileMap.get(m.user_id) || null,
   }));
 
-  return NextResponse.json({
-    household: {
-      ...household,
-      members: membersWithProfiles,
+  return NextResponse.json(
+    {
+      household: {
+        ...household,
+        members: membersWithProfiles,
+      },
+      userRole: membership.role,
     },
-    userRole: membership.role,
-  });
+    { headers: { "Cache-Control": "private, max-age=30, stale-while-revalidate=60" } }
+  );
 }
 
 // POST: Create a new household

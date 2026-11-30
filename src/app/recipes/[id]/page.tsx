@@ -323,6 +323,7 @@ export default function RecipeDetailPage() {
   const [showRatingSheet, setShowRatingSheet] = useState(false);
   const [showNotesSheet, setShowNotesSheet] = useState(false);
   const [ingredientsExpanded, setIngredientsExpanded] = useState(false);
+  const [lineageOpen, setLineageOpen] = useState(false);
   const cameraFileRef = useRef<HTMLInputElement>(null);
   const router = useRouter();
   const supabase = createClient();
@@ -339,8 +340,10 @@ export default function RecipeDetailPage() {
   const { data: recipeData, isLoading: loading, mutate: mutateRecipe } = useRecipe(id as string);
   const recipe = recipeData ?? null;
   const isPublicView = Boolean((recipe as { is_public_view?: boolean } | null)?.is_public_view);
-  const { data: allRecipesData = [] } = useRecipes();
-  const { data: savedRecipesData = [] } = useRecipes();
+  // Only load the user's full recipe library when needed (AddMealSheet open or
+  // public-view duplicate check) — avoids downloading SELECT * on normal views.
+  const { data: allRecipesData = [] } = useRecipes(undefined, showAddMealSheet || isPublicView);
+  const savedRecipesData = allRecipesData;
 
   // Standing substitution preferences — applied silently when rendering
   // ingredients. The ↳ marker is the only visible affordance; tap to revert.
@@ -393,19 +396,19 @@ export default function RecipeDetailPage() {
   const [savingPublic, setSavingPublic] = useState(false);
 
   // Compute current week start (Monday) and today's date for AddMealSheet
-  const today = new Date();
-  const todayStr = today.toISOString().split("T")[0];
-  const weekStart = (() => {
-    const d = new Date(today);
+  const { todayStr, weekStart } = useMemo(() => {
+    const now = new Date();
+    const str = now.toISOString().split("T")[0];
+    const d = new Date(now);
     const day = d.getDay();
     const diff = d.getDate() - day + (day === 0 ? -6 : 1);
     d.setDate(diff);
     d.setHours(0, 0, 0, 0);
-    return d;
-  })();
+    return { todayStr: str, weekStart: d };
+  }, []);
 
   const { data: collectionsData, mutate: mutateCollections } = useSWR(
-    id && !isPublicView ? `/api/recipes/${id}/collections` : null,
+    id && recipe && !isPublicView ? `/api/recipes/${id}/collections` : null,
     apiFetcher,
     { revalidateOnFocus: false }
   );
@@ -720,6 +723,9 @@ export default function RecipeDetailPage() {
             <img
               src={recipe.image_url}
               alt={recipe.title}
+              fetchPriority="high"
+              decoding="async"
+              referrerPolicy="no-referrer"
               className="w-full h-full object-cover"
             />
             <div className="absolute inset-0 pointer-events-none" style={{ background: "linear-gradient(180deg, rgba(0,0,0,0.30) 0%, rgba(0,0,0,0) 22%, rgba(0,0,0,0) 58%, rgba(0,0,0,0.45) 100%)" }} />
@@ -1028,7 +1034,12 @@ export default function RecipeDetailPage() {
 
         </details>}
         {/* ── The lineage — every cook of this recipe, same or tweaked ── */}
-        <details id="lineage" className="mb-4 p-4" style={{ background: PAPER, borderRadius: 16, border: `2.5px solid ${INK}`, boxShadow: `4px 5px 0 ${INK}`, scrollMarginTop: 80 }}><summary className="cursor-pointer mb-3" style={{ color: INK, fontFamily: DISPLAY, fontWeight: 700, fontSize: 15 }}>Cooks &amp; photos ({cookedCount})</summary><button onClick={() => router.push(`/i-cooked?recipe=${recipe.id}`)} className="mb-4 px-4 py-2 active:scale-95 transition-transform" style={{ background: TOMATO, color: PAPER, fontFamily: DISPLAY, fontWeight: 700, border: `2.5px solid ${INK}`, borderRadius: 12, boxShadow: `3px 3px 0 ${INK}` }}>Post your cook</button>
+        <details
+          id="lineage"
+          onToggle={(e) => setLineageOpen(e.currentTarget.open)}
+          className="mb-4 p-4"
+          style={{ background: PAPER, borderRadius: 16, border: `2.5px solid ${INK}`, boxShadow: `4px 5px 0 ${INK}`, scrollMarginTop: 80 }}
+        ><summary className="cursor-pointer mb-3" style={{ color: INK, fontFamily: DISPLAY, fontWeight: 700, fontSize: 15 }}>Cooks &amp; photos ({cookedCount})</summary><button onClick={() => router.push(`/i-cooked?recipe=${recipe.id}`)} className="mb-4 px-4 py-2 active:scale-95 transition-transform" style={{ background: TOMATO, color: PAPER, fontFamily: DISPLAY, fontWeight: 700, border: `2.5px solid ${INK}`, borderRadius: 12, boxShadow: `3px 3px 0 ${INK}` }}>Post your cook</button>
           <div className="flex items-baseline gap-2 mb-3">
             <h3 style={{ fontFamily: DISPLAY, fontWeight: 700, fontSize: 22, color: INK }}>The lineage</h3>
             {cookedCount > 0 && <span style={{ fontFamily: HAND, fontSize: 16, color: TOMATO, transform: "rotate(-1.5deg)", display: "inline-block" }}>{cookedCount} {cookedCount === 1 ? "cook" : "cooks"}, same or tweaked</span>}
@@ -1077,8 +1088,8 @@ export default function RecipeDetailPage() {
           </div>
         )}
 
-        {/* ── Cook Photos (owner only) ───────────────────────────────── */}
-        {!isPublicView && (
+        {/* ── Cook Photos (owner only, loaded lazily when lineage expands) ── */}
+        {!isPublicView && lineageOpen && (
           <CookPhotosGallery recipeId={recipe.id} refreshKey={photoRefreshKey} />
         )}
 
@@ -1091,7 +1102,7 @@ export default function RecipeDetailPage() {
             style={{ background: PAPER, borderRadius: 16, border: `2.5px solid ${INK}`, boxShadow: `4px 5px 0 ${INK}` }}
           >
             <div className="relative w-14 h-14 rounded-xl overflow-hidden flex-shrink-0" style={{ background: CREAM_WARM }}>
-              {recipe.image_url && <img src={recipe.image_url} alt="" className="w-full h-full object-cover" />}
+              {recipe.image_url && <img src={recipe.image_url} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" className="w-full h-full object-cover" />}
               <span className="absolute inset-0 flex items-center justify-center">
                 <span className="w-7 h-7 rounded-full flex items-center justify-center" style={{ background: PAPER, border: `2px solid ${INK}` }}>
                   <svg className="w-3.5 h-3.5 ml-0.5" style={{ color: INK }} viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z" /></svg>
@@ -1140,34 +1151,40 @@ export default function RecipeDetailPage() {
         <div style={{ height: isPublicView ? "18vh" : "2rem" }} />
       </div>
 
-      {/* ── Modals ──────────────────────────────────────────────────────── */}
-      <AddToCollectionModal
-        recipeId={recipe.id}
-        isOpen={showAddToCollection}
-        onClose={() => {
-          setShowAddToCollection(false);
-          mutateCollections();
-        }}
-      />
+      {/* ── Modals (mounted conditionally so dynamic chunks stay deferred) ─ */}
+      {showAddToCollection && (
+        <AddToCollectionModal
+          recipeId={recipe.id}
+          isOpen={true}
+          onClose={() => {
+            setShowAddToCollection(false);
+            mutateCollections();
+          }}
+        />
+      )}
 
-      <ShareWithFriendsModal
-        isOpen={showShareWithFriends}
-        onClose={() => setShowShareWithFriends(false)}
-        itemType="recipe"
-        itemId={recipe.id}
-        itemTitle={recipe.title}
-      />
+      {showShareWithFriends && (
+        <ShareWithFriendsModal
+          isOpen={true}
+          onClose={() => setShowShareWithFriends(false)}
+          itemType="recipe"
+          itemId={recipe.id}
+          itemTitle={recipe.title}
+        />
+      )}
 
-      <AddMealSheet
-        isOpen={showAddMealSheet}
-        onClose={() => setShowAddMealSheet(false)}
-        defaultDate={todayStr}
-        weekStart={weekStart}
-        allRecipes={allRecipesData}
-        defaultRecipeId={recipe.id}
-        defaultServings={currentServings || undefined}
-        onAdd={handleMealSheetAdd}
-      />
+      {showAddMealSheet && (
+        <AddMealSheet
+          isOpen={true}
+          onClose={() => setShowAddMealSheet(false)}
+          defaultDate={todayStr}
+          weekStart={weekStart}
+          allRecipes={allRecipesData}
+          defaultRecipeId={recipe.id}
+          defaultServings={currentServings || undefined}
+          onAdd={handleMealSheetAdd}
+        />
+      )}
 
       {/* ── Sticky save bar (public view only) ───────────────────────── */}
       {isPublicView && (

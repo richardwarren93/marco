@@ -5,6 +5,9 @@ const nextConfig: NextConfig = {
   outputFileTracingExcludes: {
     "*": [".claude/**/*"],
   },
+  experimental: {
+    optimizePackageImports: ["motion", "@dnd-kit/core"],
+  },
   images: {
     formats: ["image/avif", "image/webp"],
     remotePatterns: [

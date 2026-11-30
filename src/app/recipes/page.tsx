@@ -4,8 +4,7 @@ import { useState, useCallback, useMemo, useEffect, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import dynamic from "next/dynamic";
-import useSWR from "swr";
-import { useRecipes, useCollections, apiFetcher } from "@/lib/hooks/use-data";
+import { useRecipes, useCollections } from "@/lib/hooks/use-data";
 import RecipeBrowser from "@/components/recipes/RecipeBrowser";
 import PageHeader from "@/components/layout/PageHeader";
 import KitchenSurface from "@/components/layout/KitchenSurface";
@@ -61,12 +60,8 @@ function RecipesInner() {
   const collections = collectionsData?.collections ?? [];
   const loading = recipesLoading || collectionsLoading;
 
-  const { data: collRecipesData, mutate: mutateCollRecipes } = useSWR<{ recipe_ids: string[] }>(
-    "/api/collections/recipe-ids",
-    apiFetcher,
-    { revalidateOnFocus: false }
-  );
-  const inCollectionIds = useMemo(() => new Set(collRecipesData?.recipe_ids ?? []), [collRecipesData]);
+  // Derived straight from /api/collections (eliminates separate /api/collections/recipe-ids round-trip).
+  const inCollectionIds = useMemo(() => new Set(collectionsData?.recipe_ids ?? []), [collectionsData?.recipe_ids]);
 
   const [addSheetOpen, setAddSheetOpen] = useState(false);
   const [addSheetRecipeId, setAddSheetRecipeId] = useState<string | null>(null);
@@ -86,19 +81,18 @@ function RecipesInner() {
 
   const handleAddToMealPlan = useCallback(
     async (recipeId: string, dates: string[], mealType: string, servings?: number) => {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
-      await Promise.all(
-        dates.map((date) =>
-          supabase.from("meal_plans").insert({
-            user_id: user.id,
-            recipe_id: recipeId,
-            planned_date: date,
-            meal_type: mealType,
-            servings: servings ?? 1,
-            notes: null,
-          })
-        )
+      const { data: { session } } = await supabase.auth.getSession();
+      const userId = session?.user?.id;
+      if (!userId || dates.length === 0) return;
+      await supabase.from("meal_plans").insert(
+        dates.map((date) => ({
+          user_id: userId,
+          recipe_id: recipeId,
+          planned_date: date,
+          meal_type: mealType,
+          servings: servings ?? 1,
+          notes: null,
+        }))
       );
     },
     [supabase]
@@ -123,31 +117,37 @@ function RecipesInner() {
         onAddToMealPlan={openMealSheet}
         onAddToCollection={(id) => setCollectionRecipeId(id)}
         inCollectionIds={inCollectionIds}
-        onCollectionChanged={() => mutateCollRecipes()}
+        onCollectionChanged={() => void mutateCollections()}
         collections={collections}
       />
 
-      <AddMealSheet
-        isOpen={addSheetOpen}
-        defaultDate={today}
-        defaultRecipeId={addSheetRecipeId ?? undefined}
-        defaultMealTypes={addSheetMealTypes}
-        weekStart={weekStart}
-        allRecipes={recipes}
-        onClose={() => {
-          setAddSheetOpen(false);
-          setAddSheetRecipeId(null);
-        }}
-        onAdd={handleAddToMealPlan}
-      />
+      {addSheetOpen && (
+        <AddMealSheet
+          isOpen={addSheetOpen}
+          defaultDate={today}
+          defaultRecipeId={addSheetRecipeId ?? undefined}
+          defaultMealTypes={addSheetMealTypes}
+          weekStart={weekStart}
+          allRecipes={recipes}
+          onClose={() => {
+            setAddSheetOpen(false);
+            setAddSheetRecipeId(null);
+          }}
+          onAdd={handleAddToMealPlan}
+        />
+      )}
 
-      <AddToCollectionModal
-        recipeId={collectionRecipeId ?? ""}
-        isOpen={!!collectionRecipeId}
-        onClose={() => { setCollectionRecipeId(null); mutateCollections(); }}
-      />
+      {collectionRecipeId && (
+        <AddToCollectionModal
+          recipeId={collectionRecipeId}
+          isOpen={true}
+          onClose={() => { setCollectionRecipeId(null); void mutateCollections(); }}
+        />
+      )}
 
-      <ImportRecipeSheet isOpen={showImport} onClose={() => setImportClosedFor(importParam)} />
+      {showImport && (
+        <ImportRecipeSheet isOpen={true} onClose={() => setImportClosedFor(importParam)} />
+      )}
     </KitchenSurface>
   );
 }

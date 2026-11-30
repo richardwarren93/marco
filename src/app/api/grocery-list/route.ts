@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { aggregateIngredients } from "@/lib/groceryAggregator";
-import { getCanonicalListUserId } from "@/lib/grocery-household";
+import { getGroceryHouseholdContext } from "@/lib/grocery-household";
 import type { Ingredient, PantryItem, Recipe } from "@/types";
 
 // ─── Helper: fetch items, gracefully handling missing soft_deleted column ─────
@@ -46,81 +46,37 @@ export async function GET(request: NextRequest) {
 
   const admin = createAdminClient();
 
-  // Canonical list owner: either this user (solo) or the household creator.
-  // All household members read/write to that one list.
-  const canonicalUserId = await getCanonicalListUserId(admin, user.id);
+  // Resolve canonical list owner + household member IDs/names in 1-2 hops
+  // (previously queried household_members 3 separate times sequentially).
+  const { canonicalUserId, allUserIds, profileMap } = await getGroceryHouseholdContext(admin, user.id, true);
 
-  // ── Parallel batch 1: grocery list + household membership ─────────────────
-  const [listRes, membershipRes] = await Promise.all([
+  // ── Parallel batch 1: grocery list + planned meals ────────────────────────
+  const [listRes, mealsRes] = await Promise.all([
     admin.from("grocery_lists").select("*").eq("user_id", canonicalUserId).eq("week_start", dateStart).maybeSingle(),
-    admin.from("household_members").select("household_id").eq("user_id", user.id).maybeSingle(),
+    admin
+      .from("meal_plans")
+      .select("id, user_id, planned_date, meal_type, servings, created_at, recipe:recipes(id, title, image_url, prep_time_minutes, cook_time_minutes)")
+      .in("user_id", allUserIds)
+      .gte("planned_date", dateStart)
+      .lte("planned_date", dateEnd)
+      .not("recipe_id", "is", null)
+      .order("planned_date", { ascending: true }),
   ]);
 
   const list = listRes.data;
-  const membership = membershipRes.data;
+  const ownItems = list ? await fetchItems(admin, list.id) : [];
 
-  // Resolve all household user IDs + profiles (still needed for the meal cards
-  // to show "from Elayne" badges — meals stay per-user even though the
-  // grocery list is shared).
-  const allUserIds = [user.id];
-  const profileMap = new Map<string, string>();
-
-  if (membership) {
-    // Step 1: Get all user IDs in the household (no join — reliable)
-    const { data: allMembers } = await admin
-      .from("household_members")
-      .select("user_id")
-      .eq("household_id", membership.household_id);
-
-    if (allMembers) {
-      for (const m of allMembers) {
-        if (!allUserIds.includes(m.user_id)) allUserIds.push(m.user_id);
-      }
-
-      // Step 2: Get display names for household members (separate query)
-      const otherIds = allUserIds.filter(id => id !== user.id);
-      if (otherIds.length > 0) {
-        const { data: profiles } = await admin
-          .from("user_profiles")
-          .select("id, display_name")
-          .in("id", otherIds);
-        if (profiles) {
-          for (const p of profiles) {
-            profileMap.set(p.id, p.display_name || "Housemate");
-          }
-        }
-      }
-    }
-  }
-
-  // ── Parallel batch 2: items + meals + change detection ────────────────────
-  const itemsPromise = list ? fetchItems(admin, list.id) : Promise.resolve([]);
-
-  const mealsPromise = admin
-    .from("meal_plans")
-    .select("id, user_id, planned_date, meal_type, servings, recipe:recipes(id, title, image_url, prep_time_minutes, cook_time_minutes)")
-    .in("user_id", allUserIds)
-    .gte("planned_date", dateStart)
-    .lte("planned_date", dateEnd)
-    .not("recipe_id", "is", null)
-    .order("planned_date", { ascending: true });
-
-  const changePromise = (list?.generated_at)
-    ? admin.from("meal_plans").select("created_at").in("user_id", allUserIds)
-        .gte("planned_date", dateStart).lte("planned_date", dateEnd)
-        .gt("created_at", list.generated_at).limit(1).maybeSingle()
-    : Promise.resolve({ data: null });
-
-  const [ownItems, mealsRes, changeRes] = await Promise.all([
-    itemsPromise, mealsPromise, changePromise,
-  ]);
-
-  // Detect changes: new meals added OR meals deleted (count mismatch)
-  const currentMealCount = (mealsRes.data ?? []).length;
-  const meal_plan_changed = !!changeRes.data || (list?.meal_count != null && currentMealCount !== list.meal_count);
+  // Detect changes in memory from mealsRes (no extra change-detection DB query!)
+  const mealRows = mealsRes.data ?? [];
+  const currentMealCount = mealRows.length;
+  const generatedAtMs = list?.generated_at ? Date.parse(list.generated_at) : null;
+  const hasNewerMeal =
+    generatedAtMs != null &&
+    mealRows.some((m: { created_at?: string | null }) => m.created_at && Date.parse(m.created_at) > generatedAtMs);
+  const meal_plan_changed = hasNewerMeal || (list?.meal_count != null && currentMealCount !== list.meal_count);
 
   // Annotate meals with owner info (used for the meal cards at top of grocery)
-  const meals = (mealsRes.data ?? []).map((m: any) => ({
+  const meals = mealRows.map((m: { user_id: string }) => ({
     ...m,
     is_household: m.user_id !== user.id,
     owner_name: m.user_id !== user.id ? (profileMap.get(m.user_id) || "Housemate") : null,
@@ -133,7 +89,7 @@ export async function GET(request: NextRequest) {
     householdMembers: [...profileMap.entries()].map(([user_id, display_name]) => ({ user_id, display_name })),
     meal_plan_changed,
     meals,
-  });
+  }, { headers: { "Cache-Control": "private, max-age=5, stale-while-revalidate=15" } });
 }
 
 // ─── POST (generate / regenerate) ────────────────────────────────────────────
@@ -155,39 +111,23 @@ export async function POST(request: Request) {
 
     const admin = createAdminClient();
 
-    // Canonical list owner — household creator if in a household, else self.
-    // This is the user_id we write the grocery_lists row under, so all
-    // household members read/write the same shared list.
-    const canonicalUserId = await getCanonicalListUserId(admin, user.id);
+    // Resolve canonical owner + all household plan users in 1-2 hops
+    const { canonicalUserId, allUserIds: planUserIds } = await getGroceryHouseholdContext(admin, user.id, false);
 
-    // ── Resolve household member IDs (if any) ────────────────────────────────
-    const planUserIds = [user.id];
-    const { data: membership } = await admin
-      .from("household_members")
-      .select("household_id")
-      .eq("user_id", user.id)
-      .maybeSingle();
-
-    if (membership) {
-      const { data: members } = await admin
-        .from("household_members")
-        .select("user_id")
-        .eq("household_id", membership.household_id);
-      if (members) {
-        for (const m of members) {
-          if (!planUserIds.includes(m.user_id)) planUserIds.push(m.user_id);
-        }
-      }
-    }
-
-    // ── Fetch meal plans (own + household) ─────────────────────────────────
-    const { data: plans } = await admin
-      .from("meal_plans")
-      .select("*, recipe:recipes(*)")
-      .in("user_id", planUserIds)
-      .gte("planned_date", dateStart)
-      .lte("planned_date", dateEnd)
-      .not("recipe_id", "is", null);
+    // ── Fetch meal plans (own + household) & pantry items in parallel ────────
+    const [{ data: plans }, { data: pantryItems }] = await Promise.all([
+      admin
+        .from("meal_plans")
+        .select("*, recipe:recipes(id, title, ingredients)")
+        .in("user_id", planUserIds)
+        .gte("planned_date", dateStart)
+        .lte("planned_date", dateEnd)
+        .not("recipe_id", "is", null),
+      admin
+        .from("pantry_items")
+        .select("*")
+        .eq("user_id", user.id),
+    ]);
 
     if (!plans || plans.length === 0) {
       // No meals for this week. If a list already exists, its derived items
@@ -205,33 +145,26 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: "No meals planned for this range" }, { status: 400 });
       }
 
-      await admin
-        .from("grocery_items")
-        .delete()
-        .eq("list_id", existingList.id)
-        .eq("is_custom", false);
+      await Promise.all([
+        admin
+          .from("grocery_items")
+          .delete()
+          .eq("list_id", existingList.id)
+          .eq("is_custom", false),
+        admin
+          .from("grocery_lists")
+          .update({ generated_at: new Date().toISOString(), meal_count: 0 })
+          .eq("id", existingList.id)
+          .then(() => {}, () => {}),
+      ]);
 
-      await admin
-        .from("grocery_lists")
-        .update({ generated_at: new Date().toISOString(), meal_count: 0 })
-        .eq("id", existingList.id)
-        .then(() => {}, () => {});
-
-      const finalItems = await fetchItems(admin, existingList.id);
-      const { data: updatedList } = await admin
-        .from("grocery_lists")
-        .select("*")
-        .eq("id", existingList.id)
-        .single();
+      const [finalItems, { data: updatedList }] = await Promise.all([
+        fetchItems(admin, existingList.id),
+        admin.from("grocery_lists").select("*").eq("id", existingList.id).single(),
+      ]);
 
       return NextResponse.json({ list: updatedList ?? existingList, items: finalItems });
     }
-
-    // ── Fetch pantry items ────────────────────────────────────────────────────
-    const { data: pantryItems } = await admin
-      .from("pantry_items")
-      .select("*")
-      .eq("user_id", user.id);
 
     // ── Aggregate ingredients ─────────────────────────────────────────────────
     // Dedupe by recipe_id: leftovers (same recipe across multiple meal_plans
@@ -264,18 +197,18 @@ export async function POST(request: Request) {
 
     if (listError || !list) throw listError || new Error("Failed to create grocery list");
 
-    // ── Step 2: Update v2 tracking columns (silently skip if not migrated) ────
-    await admin
-      .from("grocery_lists")
-      .update({ date_end: dateEnd, generated_at: new Date().toISOString(), meal_count: plans.length })
-      .eq("id", list.id)
-      .then(() => {}, () => {}); // swallow error if columns don't exist
-
-    // ── Step 3: Load existing items to preserve user state ────────────────────
-    const { data: existingItems } = await admin
-      .from("grocery_items")
-      .select("*")
-      .eq("list_id", list.id);
+    // ── Step 2 & 3: Update v2 tracking columns + load existing items in parallel ─
+    const [, { data: existingItems }] = await Promise.all([
+      admin
+        .from("grocery_lists")
+        .update({ date_end: dateEnd, generated_at: new Date().toISOString(), meal_count: plans.length })
+        .eq("id", list.id)
+        .then(() => {}, () => {}),
+      admin
+        .from("grocery_items")
+        .select("*")
+        .eq("list_id", list.id),
+    ]);
 
     const existing = existingItems || [];
 
@@ -329,15 +262,11 @@ export async function POST(request: Request) {
       }
     }
 
-    // ── Step 6: Fetch final items ─────────────────────────────────────────────
-    const finalItems = await fetchItems(admin, list.id);
-
-    // Re-fetch list to get updated v2 fields (meal_count, generated_at)
-    const { data: updatedList } = await admin
-      .from("grocery_lists")
-      .select("*")
-      .eq("id", list.id)
-      .single();
+    // ── Step 6: Fetch final items + refreshed list row in parallel ────────────
+    const [finalItems, { data: updatedList }] = await Promise.all([
+      fetchItems(admin, list.id),
+      admin.from("grocery_lists").select("*").eq("id", list.id).single(),
+    ]);
 
     return NextResponse.json({ list: updatedList ?? list, items: finalItems });
   } catch (error) {

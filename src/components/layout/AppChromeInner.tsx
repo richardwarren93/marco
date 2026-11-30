@@ -7,9 +7,11 @@
  * what lets `motion` stay out of the root bundle: Providers is mounted on
  * every route, this is not. */
 
+import dynamic from "next/dynamic";
 import { MotionConfig } from "motion/react";
 import MarcoDock from "@/components/layout/MarcoDock";
-import MarcoGuide from "@/components/guide/MarcoGuide";
+
+const MarcoGuide = dynamic(() => import("@/components/guide/MarcoGuide"), { ssr: false });
 
 export default function AppChromeInner({ dock, guide }: { dock: boolean; guide: boolean }) {
   return (

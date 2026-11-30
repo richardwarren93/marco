@@ -15,19 +15,21 @@ import {
   type DragEndEvent,
 } from "@dnd-kit/core";
 import { useRouter } from "next/navigation";
+import dynamic from "next/dynamic";
 import Image from "next/image";
 import useSWR, { mutate as swrMutate } from "swr";
 import type { MealPlan, Recipe, Ingredient } from "@/types";
 import { useTrending, useRecipes, apiFetcher } from "@/lib/hooks/use-data";
 import { findDietaryConflicts } from "@/lib/cook/dietary";
-import AddMealSheet from "./AddMealSheet";
-import RecipePreviewSheet from "./RecipePreviewSheet";
-import EditMealSheet from "./EditMealSheet";
-import CoordinationView from "./CoordinationView";
 import SwipeToDelete from "@/components/ui/SwipeToDelete";
 import { GroceryIcon } from "@/components/icons/HandDrawnIcons";
 import { MealTypeIcon } from "@/components/icons/MealIcons";
 import { BUTTER, CREAM, CREAM_WARM, DISPLAY, HAND, INK, INK_MUTED, INK_SOFT, LIME, PAPER, TOMATO, TOMATO_DARK } from "@/lib/theme";
+
+const AddMealSheet = dynamic(() => import("./AddMealSheet"), { ssr: false });
+const RecipePreviewSheet = dynamic(() => import("./RecipePreviewSheet"), { ssr: false });
+const EditMealSheet = dynamic(() => import("./EditMealSheet"), { ssr: false });
+const CoordinationView = dynamic(() => import("./CoordinationView"), { ssr: false });
 
 // ─── Theme ────────────────────────────────────────────────────────────────────
 const ACCENT = TOMATO;          // Marco tomato — the app's primary
@@ -459,28 +461,34 @@ export default function MealPlanListView({
   }
 
   // ─── Derived data ────────────────────────────────────────────────────────────
-  const sortedDates = Array.from({ length: 7 }, (_, i) => formatDateKey(addDays(weekStart, i)));
-  const weekEnd = addDays(weekStart, 6);
-  const weekLabel = (() => {
-    const s = weekStart, e = weekEnd;
-    const startDay = s.getDate(), endDay = e.getDate();
-    const sm = s.toLocaleDateString("en-US", { month: "short" });
-    const em = e.toLocaleDateString("en-US", { month: "short" });
-    const yr = e.getFullYear();
-    return s.getMonth() === e.getMonth() ? `${sm} ${startDay}–${endDay}` : `${sm} ${startDay} – ${em} ${endDay}`;
-  })();
+  const weekKeyMs = weekStart.getTime();
+  const { sortedDates, weekEnd, weekLabel } = useMemo(() => {
+    const start = new Date(weekKeyMs);
+    const dates = Array.from({ length: 7 }, (_, i) => formatDateKey(addDays(start, i)));
+    const end = addDays(start, 6);
+    const sm = start.toLocaleDateString("en-US", { month: "short" });
+    const em = end.toLocaleDateString("en-US", { month: "short" });
+    const label =
+      start.getMonth() === end.getMonth()
+        ? `${sm} ${start.getDate()}–${end.getDate()}`
+        : `${sm} ${start.getDate()} – ${em} ${end.getDate()}`;
+    return { sortedDates: dates, weekEnd: end, weekLabel: label };
+  }, [weekKeyMs]);
 
-  const byDate: Record<string, MealPlan[]> = {};
-  for (const plan of [...mealPlans, ...householdPlans]) {
-    // Apply any in-flight optimistic move so a dropped meal shows on its new day.
-    const date = optimisticMoves[plan.id] ?? plan.planned_date;
-    if (!sortedDates.includes(date)) continue;
-    if (!byDate[date]) byDate[date] = [];
-    byDate[date].push(date === plan.planned_date ? plan : { ...plan, planned_date: date });
-  }
-
-  const totalVisibleMeals = Object.values(byDate).reduce((s, p) => s + p.length, 0);
-  const weekMealPlans = mealPlans.filter((p) => sortedDates.includes(p.planned_date));
+  const { byDate, totalVisibleMeals, weekMealPlans } = useMemo(() => {
+    const dateSet = new Set(sortedDates);
+    const map: Record<string, MealPlan[]> = {};
+    let total = 0;
+    for (const plan of [...mealPlans, ...householdPlans]) {
+      const date = optimisticMoves[plan.id] ?? plan.planned_date;
+      if (!dateSet.has(date)) continue;
+      if (!map[date]) map[date] = [];
+      map[date].push(date === plan.planned_date ? plan : { ...plan, planned_date: date });
+      total++;
+    }
+    const weekOwn = mealPlans.filter((p) => dateSet.has(p.planned_date));
+    return { byDate: map, totalVisibleMeals: total, weekMealPlans: weekOwn };
+  }, [mealPlans, householdPlans, optimisticMoves, sortedDates]);
   const recipeLibrary = allRecipes.length > 0 ? allRecipes : recipePool ?? [];
 
   // ─── AddMealSheet state ──────────────────────────────────────────────────────
@@ -1393,37 +1401,41 @@ export default function MealPlanListView({
       {viewMode === "daily" ? renderDailyView() : renderWeeklyView()}
 
       {/* ── AddMealSheet ─────────────────────────────────────────────────────── */}
-      <AddMealSheet
-        isOpen={addSheetOpen}
-        defaultDate={addDate}
-        defaultMealTypes={addMealTypes}
-        defaultRecipeId={addDefaultRecipeId}
-        replacePlanId={replacePlanId}
-        weekStart={weekStart}
-        allRecipes={
-          extraRecipes.length === 0
-            ? recipeLibrary
-            : [
-                ...recipeLibrary,
-                ...extraRecipes.filter((e) => !recipeLibrary.some((r) => r.id === e.id)),
-              ]
-        }
-        weekPickIds={weekPickIds}
-        weekPlans={weekMealPlans}
-        onClose={() => { setAddSheetOpen(false); setExtraRecipes([]); }}
-        onAdd={handleAdd}
-        onRemove={onRemove}
-      />
+      {addSheetOpen && (
+        <AddMealSheet
+          isOpen={addSheetOpen}
+          defaultDate={addDate}
+          defaultMealTypes={addMealTypes}
+          defaultRecipeId={addDefaultRecipeId}
+          replacePlanId={replacePlanId}
+          weekStart={weekStart}
+          allRecipes={
+            extraRecipes.length === 0
+              ? recipeLibrary
+              : [
+                  ...recipeLibrary,
+                  ...extraRecipes.filter((e) => !recipeLibrary.some((r) => r.id === e.id)),
+                ]
+          }
+          weekPickIds={weekPickIds}
+          weekPlans={weekMealPlans}
+          onClose={() => { setAddSheetOpen(false); setExtraRecipes([]); }}
+          onAdd={handleAdd}
+          onRemove={onRemove}
+        />
+      )}
 
       {/* ── RecipePreviewSheet ───────────────────────────────────────────────── */}
-      <RecipePreviewSheet
-        isOpen={!!previewPlan}
-        plan={previewPlan}
-        onClose={() => setPreviewPlan(null)}
-        onReplace={handleReplace}
-        onEdit={onEditMeal ? (plan) => setEditingPlan(plan) : undefined}
-        onDelete={previewPlan ? () => { onRemove(previewPlan.id); setPreviewPlan(null); } : undefined}
-      />
+      {previewPlan && (
+        <RecipePreviewSheet
+          isOpen={true}
+          plan={previewPlan}
+          onClose={() => setPreviewPlan(null)}
+          onReplace={handleReplace}
+          onEdit={onEditMeal ? (plan) => setEditingPlan(plan) : undefined}
+          onDelete={() => { onRemove(previewPlan.id); setPreviewPlan(null); }}
+        />
+      )}
 
       {/* ── CoordinationView ──────────────────────────────────────────── */}
       {coordinatePlans && (
@@ -1434,9 +1446,9 @@ export default function MealPlanListView({
       )}
 
       {/* ── EditMealSheet ─────────────────────────────────────────────────────── */}
-      {onEditMeal && (
+      {onEditMeal && editingPlan && (
         <EditMealSheet
-          isOpen={!!editingPlan}
+          isOpen={true}
           plan={editingPlan}
           allRecipes={recipeLibrary}
           onClose={() => setEditingPlan(null)}

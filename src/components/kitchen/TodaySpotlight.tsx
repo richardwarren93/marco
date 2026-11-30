@@ -1,5 +1,6 @@
 "use client";
 
+import { memo } from "react";
 import Link from "next/link";
 import { BUTTER, DISPLAY, HAND, INK, LIME, MONO, PAPER, TOMATO } from "@/lib/theme";
 
@@ -43,7 +44,7 @@ function formatTodayLabel(isoDate: string): string {
   }
 }
 
-export default function TodaySpotlight({
+const TodaySpotlight = memo(function TodaySpotlight({
   todayISO,
   item,
   goal,
@@ -136,6 +137,9 @@ export default function TodaySpotlight({
                 <img
                   src={safeSrc(item.image)}
                   alt={item.title}
+                  fetchPriority="high"
+                  decoding="async"
+                  referrerPolicy="no-referrer"
                   style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
                 />
               ) : (
@@ -302,4 +306,6 @@ export default function TodaySpotlight({
       </div>
     </section>
   );
-}
+});
+
+export default TodaySpotlight;

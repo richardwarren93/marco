@@ -5,7 +5,15 @@ import { createClient } from "@/lib/supabase/client";
 import type { Recipe, Collection, MealPlan } from "@/types";
 
 // ─── Generic fetcher for API routes ───────────────────────────────────────────
-export const apiFetcher = (url: string) => fetch(url).then((r) => r.json());
+export const apiFetcher = async (url: string) => {
+  const r = await fetch(url);
+  if (!r.ok) {
+    const err = new Error(`Request failed: ${r.status}`) as Error & { status?: number };
+    err.status = r.status;
+    throw err;
+  }
+  return r.json();
+};
 
 // ─── Recipes (direct Supabase query, cached via SWR) ──────────────────────────
 async function fetchRecipes(): Promise<Recipe[]> {
@@ -17,20 +25,21 @@ async function fetchRecipes(): Promise<Recipe[]> {
   return (data as Recipe[]) ?? [];
 }
 
-export function useRecipes(config?: SWRConfiguration<Recipe[]>) {
-  return useSWR<Recipe[]>("supabase:recipes", fetchRecipes, {
+export function useRecipes(config?: SWRConfiguration<Recipe[]>, enabled = true) {
+  return useSWR<Recipe[]>(enabled ? "supabase:recipes" : null, fetchRecipes, {
     revalidateOnFocus: false,
-    dedupingInterval: 5000,
+    dedupingInterval: 20000,
+    keepPreviousData: true,
     ...config,
   });
 }
 
 // ─── Collections ──────────────────────────────────────────────────────────────
 export function useCollections(config?: SWRConfiguration) {
-  return useSWR<{ collections: Collection[] }>(
+  return useSWR<{ collections: Collection[]; recipe_ids?: string[] }>(
     "/api/collections",
     apiFetcher,
-    { revalidateOnFocus: false, dedupingInterval: 5000, ...config }
+    { revalidateOnFocus: false, dedupingInterval: 20000, keepPreviousData: true, ...config }
   );
 }
 
@@ -108,7 +117,52 @@ export function useRecipe(id: string, config?: SWRConfiguration<Recipe | null>) 
 export function useProfile(config?: SWRConfiguration) {
   return useSWR("/api/profile", apiFetcher, {
     revalidateOnFocus: false,
-    dedupingInterval: 10000,
+    dedupingInterval: 60000,
+    keepPreviousData: true,
+    ...config,
+  });
+}
+
+// ─── Unread notification count (shared across tabs, no auth.getUser() hit) ───
+async function fetchUnreadCount(): Promise<number> {
+  const sb = createClient();
+  const { data: { session } } = await sb.auth.getSession();
+  const userId = session?.user?.id;
+  if (!userId) return 0;
+  const { count } = await sb
+    .from("user_notifications")
+    .select("id", { count: "exact", head: true })
+    .eq("user_id", userId)
+    .eq("is_read", false);
+  return count ?? 0;
+}
+
+export function useUnreadNotificationCount(config?: SWRConfiguration<number>) {
+  return useSWR<number>("supabase:unread-notifications", fetchUnreadCount, {
+    revalidateOnFocus: false,
+    dedupingInterval: 30000,
+    refreshInterval: 60000,
+    refreshWhenHidden: false,
+    keepPreviousData: true,
+    ...config,
+  });
+}
+
+// ─── Household size preference (cached via SWR instead of per-mount fetch) ────
+async function fetchHouseholdSize(): Promise<number> {
+  const sb = createClient();
+  const { data } = await sb
+    .from("user_preferences")
+    .select("household_size")
+    .maybeSingle();
+  return data?.household_size ? Number(data.household_size) : 2;
+}
+
+export function useHouseholdSize(config?: SWRConfiguration<number>) {
+  return useSWR<number>("supabase:household-size", fetchHouseholdSize, {
+    revalidateOnFocus: false,
+    dedupingInterval: 60000,
+    keepPreviousData: true,
     ...config,
   });
 }
@@ -118,7 +172,7 @@ export function useGroceryList(dateStart: string, dateEnd: string, config?: SWRC
   return useSWR(
     `/api/grocery-list?date_start=${dateStart}&date_end=${dateEnd}`,
     apiFetcher,
-    { revalidateOnFocus: false, dedupingInterval: 5000, ...config }
+    { revalidateOnFocus: false, dedupingInterval: 10000, keepPreviousData: true, ...config }
   );
 }
 
@@ -126,7 +180,8 @@ export function useGroceryList(dateStart: string, dateEnd: string, config?: SWRC
 export function useTrending(config?: SWRConfiguration) {
   return useSWR("/api/recipes/trending", apiFetcher, {
     revalidateOnFocus: false,
-    dedupingInterval: 30000, // trending changes slowly
+    dedupingInterval: 60000, // trending changes slowly
+    keepPreviousData: true,
     ...config,
   });
 }

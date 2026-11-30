@@ -6,6 +6,8 @@
 // a raised tomato button that squashes when pressed. Ink borders and a hard
 // offset shadow, like everything else that's paper in Marco.
 
+import { useEffect } from "react";
+import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { motion } from "motion/react";
 import { SPRING_STICKER, PRESS } from "@/lib/motion";
@@ -77,10 +79,35 @@ const RIGHT_TABS: TabDef[] = [
 // Full-screen / modal flows where the dock should not show.
 const HIDE_ON = ["/i-cooked", "/create", "/auth", "/connect", "/onboarding", "/login", "/recipes/new", "/join", "/potluck/"];
 
+const ALL_DOCK_ROUTES = ["/kitchen", "/recipes", "/discover", "/meal-plan", "/grocery", "/create"];
+
 export default function MarcoDock() {
   const pathname = usePathname() || "";
   const router = useRouter();
-  if (HIDE_ON.some((p) => pathname.startsWith(p))) return null;
+  const hidden = HIDE_ON.some((p) => pathname.startsWith(p));
+
+  // Warm route chunks + RSC payloads for all primary tabs while the browser is
+  // idle so tapping any dock tab feels instant.
+  useEffect(() => {
+    if (hidden) return;
+    const warm = () => {
+      for (const href of ALL_DOCK_ROUTES) {
+        if (href !== pathname) router.prefetch(href);
+      }
+    };
+    const w = window as typeof window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (typeof w.requestIdleCallback === "function") {
+      const id = w.requestIdleCallback(warm, { timeout: 2500 });
+      return () => w.cancelIdleCallback?.(id);
+    }
+    const t = setTimeout(warm, 800);
+    return () => clearTimeout(t);
+  }, [hidden, pathname, router]);
+
+  if (hidden) return null;
 
   const isActive = (t: TabDef) => t.match.some((m) => pathname === m || pathname.startsWith(m + "/"));
 
@@ -115,19 +142,14 @@ export default function MarcoDock() {
         }}
       >
         {LEFT_TABS.map((t) => (
-          <Tab key={t.href} t={t} active={isActive(t)} onClick={() => router.push(t.href)} />
+          <Tab key={t.href} t={t} active={isActive(t)} />
         ))}
 
-        <motion.button
-          data-guide="create"
-          aria-label="Add"
-          onClick={() => router.push("/create")}
+        <motion.div
           whileTap={PRESS}
           transition={SPRING_STICKER}
           className="flex flex-col items-center"
           style={{
-            background: "none",
-            border: "none",
             padding: "0 3px",
             marginTop: -18,
             marginBottom: 4,
@@ -135,7 +157,11 @@ export default function MarcoDock() {
             alignSelf: "center",
           }}
         >
-          <span
+          <Link
+            href="/create"
+            prefetch
+            data-guide="create"
+            aria-label="Add"
             className="flex items-center justify-center"
             style={{
               width: 46,
@@ -149,73 +175,78 @@ export default function MarcoDock() {
               fontWeight: 700,
               fontSize: 26,
               lineHeight: 1,
+              textDecoration: "none",
             }}
-            aria-hidden
           >
-            +
-          </span>
-        </motion.button>
+            <span aria-hidden>+</span>
+          </Link>
+        </motion.div>
 
         {RIGHT_TABS.map((t) => (
-          <Tab key={t.href} t={t} active={isActive(t)} onClick={() => router.push(t.href)} />
+          <Tab key={t.href} t={t} active={isActive(t)} />
         ))}
       </div>
     </motion.nav>
   );
 }
 
-function Tab({ t, active, onClick }: { t: TabDef; active: boolean; onClick: () => void }) {
+function Tab({ t, active }: { t: TabDef; active: boolean }) {
   return (
-    <motion.button
-      onClick={onClick}
-      data-guide={t.guide}
-      aria-label={t.label}
-      aria-current={active ? "page" : undefined}
+    <motion.div
       whileTap={PRESS}
       transition={SPRING_STICKER}
-      className="relative flex flex-col items-center justify-center w-full"
-      style={{
-        minWidth: 0,
-        minHeight: 46,
-        padding: "5px 2px 4px",
-        borderRadius: 13,
-        background: "transparent",
-        border: "none",
-      }}
+      className="relative w-full"
+      style={{ minWidth: 0 }}
     >
-      {active && (
-        <motion.span
-          layoutId="dock-you-are-here"
-          transition={SPRING_STICKER}
-          aria-hidden
-          style={{
-            position: "absolute",
-            inset: 0,
-            background: LIME,
-            border: `2px solid ${INK}`,
-            borderRadius: 13,
-            boxShadow: `2px 2px 0 ${INK}`,
-            rotate: -2,
-          }}
-        />
-      )}
-      <span className="relative flex flex-col items-center">
-        {t.icon(INK)}
-        <span
-          style={{
-            fontFamily: DISP,
-            fontWeight: 700,
-            fontSize: 10,
-            letterSpacing: "-0.01em",
-            color: INK,
-            marginTop: 2,
-            opacity: active ? 1 : 0.72,
-            whiteSpace: "nowrap",
-          }}
-        >
-          {t.label}
+      <Link
+        href={t.href}
+        prefetch
+        data-guide={t.guide}
+        aria-label={t.label}
+        aria-current={active ? "page" : undefined}
+        className="relative flex flex-col items-center justify-center w-full"
+        style={{
+          minWidth: 0,
+          minHeight: 46,
+          padding: "5px 2px 4px",
+          borderRadius: 13,
+          textDecoration: "none",
+        }}
+      >
+        {active && (
+          <motion.span
+            layoutId="dock-you-are-here"
+            transition={SPRING_STICKER}
+            aria-hidden
+            style={{
+              position: "absolute",
+              inset: 0,
+              background: LIME,
+              border: `2px solid ${INK}`,
+              borderRadius: 13,
+              boxShadow: `2px 2px 0 ${INK}`,
+              rotate: -2,
+            }}
+          />
+        )}
+        <span className="relative flex flex-col items-center">
+          {t.icon(INK)}
+          <span
+            style={{
+              fontFamily: DISP,
+              fontWeight: 700,
+              fontSize: 10,
+              letterSpacing: "-0.01em",
+              color: INK,
+              marginTop: 2,
+              opacity: active ? 1 : 0.72,
+              whiteSpace: "nowrap",
+            }}
+          >
+            {t.label}
+          </span>
         </span>
-      </span>
-    </motion.button>
+      </Link>
+    </motion.div>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
+import { memo, useState, useRef, useEffect } from "react";
 import type { GroceryItem as GroceryItemType } from "@/types";
 import SwipeToDelete from "@/components/ui/SwipeToDelete";
 
@@ -12,7 +12,7 @@ interface Props {
   ownerName?: string;
 }
 
-export default function GroceryItem({ item, onToggle, onEdit, onDelete, ownerName }: Props) {
+const GroceryItem = memo(function GroceryItem({ item, onToggle, onEdit, onDelete, ownerName }: Props) {
   const displayName = item.name_override ?? item.name;
   const displayAmount = item.amount_override ?? item.amount;
   const displayUnit = item.unit_override ?? item.unit;
@@ -149,4 +149,6 @@ export default function GroceryItem({ item, onToggle, onEdit, onDelete, ownerNam
       </div>
     </SwipeToDelete>
   );
-}
+});
+
+export default GroceryItem;

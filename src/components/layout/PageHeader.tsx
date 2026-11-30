@@ -16,13 +16,13 @@
  *   <PageHeader title="Badges" back right={<ShareButton />} />
  */
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import type { ReactNode } from "react";
-import { createClient } from "@/lib/supabase/client";
+import { useProfile, useUnreadNotificationCount } from "@/lib/hooks/use-data";
 import { INK, LIME, PAPER, TOMATO } from "@/lib/theme";
 
 const NotificationSheet = dynamic(() => import("@/components/notifications/NotificationSheet"), { ssr: false });
@@ -142,31 +142,20 @@ function BackControl({ back, onBack }: { back: Back; onBack: () => void }) {
   );
 }
 
-/* The signed-in user's face, linking to /profile. Both ChaosHeader and
-   MobileHeader fetched this independently, with different fallbacks and
-   different link targets. */
+/* The signed-in user's face, linking to /profile. Backed by the shared
+   useProfile() SWR cache so switching tabs never re-queries auth or flashes
+   "?" on every navigation. */
 function HeaderAvatar() {
-  const [initials, setInitials] = useState("?");
-  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
-
-  useEffect(() => {
-    const sb = createClient();
-    let active = true;
-    (async () => {
-      const { data: { user } } = await sb.auth.getUser();
-      if (!user || !active) return;
-      const { data: p } = await sb.from("user_profiles").select("display_name, avatar_url").eq("user_id", user.id).single();
-      if (!active) return;
-      if (p?.avatar_url) setAvatarUrl(p.avatar_url as string);
-      const name = (p?.display_name as string) || user.email?.split("@")[0] || "";
-      if (name) setInitials(name.slice(0, 1).toUpperCase());
-    })();
-    return () => { active = false; };
-  }, []);
+  const { data } = useProfile();
+  const profile = data?.profile as { display_name?: string | null; avatar_url?: string | null } | undefined;
+  const avatarUrl = profile?.avatar_url ?? null;
+  const name = profile?.display_name?.trim() || "";
+  const initials = name ? name.slice(0, 1).toUpperCase() : "M";
 
   return (
     <Link
       href="/profile"
+      prefetch
       aria-label="Your profile"
       className="flex items-center justify-center overflow-hidden flex-shrink-0 ml-1"
       style={{ width: 42, height: 42, borderRadius: 99, background: INK, color: PAPER, fontFamily: "var(--font-chaos)", fontWeight: 700, fontSize: 16, transform: "rotate(5deg)", border: `2px solid ${LIME}` }}
@@ -177,26 +166,8 @@ function HeaderAvatar() {
 }
 
 function NotificationBell() {
-  const [unread, setUnread] = useState(0);
+  const { data: unread = 0, mutate: mutateUnread } = useUnreadNotificationCount();
   const [open, setOpen] = useState(false);
-
-  useEffect(() => {
-    const sb = createClient();
-    let active = true;
-    const read = async () => {
-      const { data: { user } } = await sb.auth.getUser();
-      if (!user || !active) return;
-      const { count } = await sb
-        .from("user_notifications")
-        .select("id", { count: "exact", head: true })
-        .eq("user_id", user.id)
-        .eq("is_read", false);
-      if (active) setUnread(count ?? 0);
-    };
-    void read();
-    const t = setInterval(read, 60_000);
-    return () => { active = false; clearInterval(t); };
-  }, []);
 
   return (
     <>
@@ -221,7 +192,7 @@ function NotificationBell() {
         <NotificationSheet
           isOpen={open}
           onClose={() => setOpen(false)}
-          onUnreadChange={(n: number) => setUnread(n)}
+          onUnreadChange={(n: number) => void mutateUnread(n, { revalidate: false })}
         />
       )}
     </>
