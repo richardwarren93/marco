@@ -481,60 +481,58 @@ export default function KitchenHub() {
         />
 
         {/* ── 1b. AI × Entertainment × Social Launcher Strip ─────────────── */}
-        {!guideActive && (
-          <div className="mt-3 grid grid-cols-2 gap-2.5">
-            <Link
-              href="/duel"
-              className="flex items-center gap-2.5 active:scale-[0.98] transition-transform"
-              style={{
-                background: LIME,
-                color: INK,
-                border: `2px solid ${INK}`,
-                borderRadius: 15,
-                padding: "9px 11px",
-                boxShadow: `2.5px 3px 0 ${INK}`,
-                textDecoration: "none",
-              }}
-            >
-              <span style={{ fontSize: 18, lineHeight: 1 }} aria-hidden>⚡</span>
-              <div className="min-w-0 flex-1">
-                <div className="truncate" style={{ fontFamily: DISP, fontWeight: 700, fontSize: 13.5, lineHeight: 1.1 }}>
-                  Dinner Duel
-                </div>
-                <div className="truncate" style={{ fontFamily: SANS, fontSize: 10.5, color: INK_SOFT, marginTop: 1 }}>
-                  15-sec match link
-                </div>
+        <div className="mt-3 grid grid-cols-2 gap-2.5">
+          <Link
+            href="/duel"
+            className="flex items-center gap-2.5 active:scale-[0.98] transition-transform"
+            style={{
+              background: LIME,
+              color: INK,
+              border: `2px solid ${INK}`,
+              borderRadius: 15,
+              padding: "9px 11px",
+              boxShadow: `2.5px 3px 0 ${INK}`,
+              textDecoration: "none",
+            }}
+          >
+            <span style={{ fontSize: 18, lineHeight: 1 }} aria-hidden>⚡</span>
+            <div className="min-w-0 flex-1">
+              <div className="truncate" style={{ fontFamily: DISP, fontWeight: 700, fontSize: 13.5, lineHeight: 1.1 }}>
+                Dinner Duel
               </div>
-            </Link>
+              <div className="truncate" style={{ fontFamily: SANS, fontSize: 10.5, color: INK_SOFT, marginTop: 1 }}>
+                15-sec match link
+              </div>
+            </div>
+          </Link>
 
-            <button
-              type="button"
-              onClick={() => setReceiptOpen(true)}
-              className="flex items-center gap-2 text-left active:scale-[0.98] transition-transform"
-              style={{
-                background: PAPER,
-                color: INK,
-                border: `2px solid ${INK}`,
-                borderRadius: 15,
-                padding: "9px 10px",
-                boxShadow: `2.5px 3px 0 ${INK}`,
-              }}
-            >
-              <span style={{ fontSize: 18, lineHeight: 1 }} aria-hidden>🧾</span>
-              <div className="min-w-0 flex-1">
-                <div className="truncate" style={{ fontFamily: DISP, fontWeight: 700, fontSize: 13.5, lineHeight: 1.1 }}>
-                  Taste Receipt
-                </div>
-                <div className="truncate" style={{ fontFamily: SANS, fontSize: 10.5, color: INK_SOFT, marginTop: 1 }}>
-                  Your aura &amp; savings
-                </div>
+          <button
+            type="button"
+            onClick={() => setReceiptOpen(true)}
+            className="flex items-center gap-2 text-left active:scale-[0.98] transition-transform"
+            style={{
+              background: PAPER,
+              color: INK,
+              border: `2px solid ${INK}`,
+              borderRadius: 15,
+              padding: "9px 10px",
+              boxShadow: `2.5px 3px 0 ${INK}`,
+            }}
+          >
+            <span style={{ fontSize: 18, lineHeight: 1 }} aria-hidden>🧾</span>
+            <div className="min-w-0 flex-1">
+              <div className="truncate" style={{ fontFamily: DISP, fontWeight: 700, fontSize: 13.5, lineHeight: 1.1 }}>
+                Taste Receipt
               </div>
-            </button>
-          </div>
-        )}
+              <div className="truncate" style={{ fontFamily: SANS, fontSize: 10.5, color: INK_SOFT, marginTop: 1 }}>
+                Your aura &amp; savings
+              </div>
+            </div>
+          </button>
+        </div>
 
         {/* ── 1c. Daily Craving ("Food Wordle" daily showdown) ───────────── */}
-        {!guideActive && tab === "home" && <DailyCravingCard todayISO={today} />}
+        {tab === "home" && <DailyCravingCard todayISO={today} />}
 
         {/* ── 2. ShareSpot-Style 3-Tab Underline Switcher ────────────────── */}
         <nav

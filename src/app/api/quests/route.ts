@@ -44,11 +44,11 @@ export async function GET() {
   const veteran = !resetAt && Date.parse(user.created_at) < ONBOARDING_V2_AT;
   const tastePicks = Array.isArray(tp.taste_picks) ? (tp.taste_picks as unknown[]).length : 0;
 
-  // Fast path: once the user has already graduated (and not reset), MarcoGuide
-  // has nothing left to show — skip the 3 extra table counts that only drive
-  // first-run guide progression.
-  const alreadyGraduated = g.graduated === true && !resetAt;
-  const [recipes, cooks, plans, linked] = alreadyGraduated
+  // Fast path: once the user has already graduated or is a veteran (and hasn't
+  // explicitly reset), skip the extra counts and treat all first-run steps as
+  // complete so existing users never get ambushed by the new-user guide.
+  const alreadyFinished = !resetAt && (g.graduated === true || veteran);
+  const [recipes, cooks, plans, linked] = alreadyFinished
     ? [1, 0, 1, false]
     : await Promise.all([
         count(admin, "recipes", uid, resetAt),
@@ -57,13 +57,14 @@ export async function GET() {
         (async () => { try { const r = await admin.from("imessage_links").select("user_id", { head: true, count: "exact" }).eq("user_id", uid); return (r.count ?? 0) > 0; } catch { return false; } })(),
       ]);
 
+  const finishedGuide = alreadyFinished || (!resetAt && cooks > 0);
   const done: Record<string, boolean> = {
     // chapter 1 — your kitchen
-    allergies: g.allergies === true || alreadyGraduated,
-    taste: tastePicks > 0 || alreadyGraduated,
-    recipe: recipes > 0,
-    plan: plans > 0 || cooks > 0 || veteran || g.graduated === true,
-    graduate: g.graduated === true || cooks > 0 || veteran,
+    allergies: g.allergies === true || finishedGuide,
+    taste: tastePicks > 0 || finishedGuide,
+    recipe: recipes > 0 || finishedGuide,
+    plan: plans > 0 || finishedGuide,
+    graduate: finishedGuide,
     // informational
     cook: cooks > 0,
     linked,
@@ -73,7 +74,7 @@ export async function GET() {
   // forgets skips made before it.
   return NextResponse.json(
     { done, uid, epoch: resetAt },
-    { headers: { "Cache-Control": alreadyGraduated ? "private, max-age=60" : "private, no-store" } }
+    { headers: { "Cache-Control": finishedGuide ? "private, max-age=60" : "private, no-store" } }
   );
 }
 
