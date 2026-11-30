@@ -84,12 +84,12 @@ function FeedScreen() {
           </div>
         </div>
       </div>
-      <div className="flex items-center justify-between" style={{ margin: "7px 9px 0", background: BUTTER, border: `2px solid ${INK}`, borderRadius: 9, padding: "6px 9px", fontFamily: DISP, fontWeight: 700, fontSize: 9.5, color: INK }}>
+      <div className="flex items-center justify-between gap-1" style={{ margin: "6px 9px 0", background: BUTTER, border: `2px solid ${INK}`, borderRadius: 9, padding: "5px 8px", fontFamily: DISP, fontWeight: 700, fontSize: 8.5, color: INK, whiteSpace: "nowrap" }}>
         <span>🍲 Potluck</span><span>Cook together →</span>
       </div>
-      <div style={{ padding: "9px 12px 0" }}>
-        <div style={{ fontFamily: DISP, fontWeight: 700, fontSize: 10, color: INK, marginBottom: 5, marginLeft: 2 }}>hot off the stove 🔥</div>
-        <MiniPolaroid photo="/onboarding/recipes/mapo-tofu.jpg" title="Mapo Tofu" note="numbing, the good way" author="Sam" time="2h" />
+      <div style={{ padding: "7px 12px 0" }}>
+        <div style={{ fontFamily: DISP, fontWeight: 700, fontSize: 10, color: INK, marginBottom: 4, marginLeft: 2 }}>hot off the stove 🔥</div>
+        <MiniPolaroid photo="/onboarding/recipes/mapo-tofu.jpg" title="Mapo Tofu" note="numbing, the good way" author="Sam" time="2h" h={54} />
       </div>
     </div>
   );
@@ -156,7 +156,7 @@ function GroceryScreen() {
     <div className="flex h-full w-full flex-col overflow-hidden" style={{ ...dotBg, paddingTop: 28 }}>
       <div style={{ padding: "0 11px" }}>
         <div style={{ fontFamily: DISP, fontWeight: 700, fontSize: 17, color: INK, lineHeight: 1 }}>Grocery list</div>
-        <div style={{ fontFamily: HAND, fontSize: 9.5, color: TOMATO, transform: "rotate(-1deg)", marginTop: 2 }}>auto-added from your plan ✨</div>
+        <div style={{ fontFamily: HAND, fontSize: 9.5, color: TOMATO, transform: "rotate(-1deg)", marginTop: 2 }}>auto-built · shared with household ✨</div>
       </div>
       <div className="flex flex-col" style={{ padding: "8px 10px 0", gap: 8 }}>
         {GROCERY.map((g) => (
@@ -212,16 +212,16 @@ function CompareScreen() {
   return (
     <div className="flex h-full w-full flex-col items-center overflow-hidden" style={{ ...dotBg, paddingTop: 30 }}>
       <div style={{ fontFamily: DISP, fontWeight: 700, fontSize: 16, color: INK, textAlign: "center", lineHeight: 1.04, padding: "0 12px" }}>Which did you<br />like more?</div>
-      <div style={{ fontFamily: HAND, fontSize: 9.5, color: TOMATO, transform: "rotate(-1deg)", marginTop: 2 }}>swipe to rank — Marco learns your taste</div>
-      <div className="flex items-stretch justify-center" style={{ gap: 8, marginTop: 14, padding: "0 10px" }}>
+      <div style={{ fontFamily: HAND, fontSize: 9.5, color: TOMATO, transform: "rotate(-1deg)", marginTop: 3, textAlign: "center", padding: "0 12px" }}>rank your cooks — Marco learns your taste</div>
+      <div className="relative grid w-full grid-cols-2 items-stretch" style={{ gap: 8, marginTop: 14, padding: "0 10px" }}>
         {dishes.map((d, i) => (
-          <div key={d.title} className="relative flex-1" style={{ background: PAPER, border: `2px solid ${INK}`, borderRadius: 10, padding: 6, transform: `rotate(${i ? 2 : -2}deg)`, boxShadow: "0 8px 18px rgba(23,20,16,0.18)" }}>
+          <div key={d.title} className="relative min-w-0" style={{ background: PAPER, border: `2px solid ${INK}`, borderRadius: 10, padding: 5, transform: `rotate(${i ? 2 : -2}deg)`, boxShadow: "0 8px 18px rgba(23,20,16,0.18)" }}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={img(d.photo)} alt="" referrerPolicy="no-referrer" style={{ width: "100%", height: 74, objectFit: "cover", borderRadius: 5, border: `1.5px solid ${INK}`, display: "block" }} />
-            <div className="truncate" style={{ fontFamily: DISP, fontWeight: 700, fontSize: 11, color: INK, marginTop: 5, textAlign: "center" }}>{d.title}</div>
+            <img src={img(d.photo)} alt="" referrerPolicy="no-referrer" style={{ width: "100%", height: 70, objectFit: "cover", borderRadius: 5, border: `1.5px solid ${INK}`, display: "block" }} />
+            <div className="truncate" style={{ fontFamily: DISP, fontWeight: 700, fontSize: 10.5, color: INK, marginTop: 5, textAlign: "center" }}>{d.title}</div>
           </div>
         ))}
-        <div className="absolute flex items-center justify-center" style={{ top: 118, left: "50%", marginLeft: -15, width: 30, height: 30, borderRadius: 99, background: INK, color: BUTTER, fontFamily: DISP, fontWeight: 700, fontSize: 11, border: `2px solid ${PAPER}`, transform: "rotate(-6deg)", zIndex: 3 }}>VS</div>
+        <div className="absolute flex items-center justify-center" style={{ top: "36%", left: "50%", marginLeft: -14, width: 28, height: 28, borderRadius: 99, background: INK, color: BUTTER, fontFamily: DISP, fontWeight: 700, fontSize: 10, border: `2px solid ${PAPER}`, transform: "rotate(-6deg)", zIndex: 3 }}>VS</div>
       </div>
       <div className="flex items-center gap-3" style={{ marginTop: 16 }}>
         <div className="flex items-center justify-center" style={{ width: 34, height: 34, borderRadius: 99, background: PAPER, border: `2px solid ${INK}`, fontSize: 15 }}>👈</div>
@@ -256,58 +256,54 @@ function TasteScreen() {
   );
 }
 
-/* ── Text threads (save / plan / cook) ───────────────────────────────────── */
-type Msg = { who: "you" | "sam" | "marco"; text?: string; photo?: string; react?: string };
+/* ── 1:1 Text threads with Marco (save / plan / cook) ────────────────────── */
+type Msg = { who: "you" | "marco"; text?: string; photo?: string; badge?: string };
 const THREADS: Record<"save" | "plan" | "cook", Msg[]> = {
   save: [
-    { who: "sam", photo: "/onboarding/recipes/fettuccine-alfredo.jpg", text: "made this, so good 😍" },
-    { who: "sam", text: "instagram.com/reel/chili-crisp-pasta", react: "❤️" },
-    { who: "marco", text: "Saved to your Kitchen 👨‍🍳" },
+    { who: "you", text: "tiktok.com/@chef/chili-pasta" },
+    { who: "marco", photo: "/onboarding/recipes/fettuccine-alfredo.jpg", text: "Saved: Chili Crisp Pasta · 20m", badge: "~$4.80/serving" },
+    { who: "marco", text: "Ready to put on this week's plan?" },
   ],
   plan: [
-    { who: "you", text: "what should we cook friday babe?" },
-    { who: "marco", text: "from your saves — green curry or shrimp scampi?" },
-    { who: "sam", text: "shrimp scampi! 🍤" },
-    { who: "marco", text: "Added to your plan for Fri." },
+    { who: "you", text: "what's quick for thursday?" },
+    { who: "marco", text: "Shrimp Scampi — 20 min, you already saved it." },
+    { who: "you", text: "lock it in!" },
+    { who: "marco", text: "Added to Thu + 7 items on your grocery list ✓" },
   ],
   cook: [
     { who: "you", photo: "/onboarding/recipes/shrimp scampi.jpg", text: "made the scampi!! 🔥" },
-    { who: "marco", text: "🎉 logged — that's 3 cooks this week!" },
-    { who: "marco", text: "one more and you hit your goal 💪" },
+    { who: "marco", text: "🎉 Logged! 3 cooks this week — ~$54 saved vs takeout" },
+    { who: "marco", text: "One more night to hit your goal 💪" },
   ],
 };
 function TextScreen({ variant }: { variant: "save" | "plan" | "cook" }) {
   const BLUE = "#007AFF";
   const thread = THREADS[variant];
   return (
-    <div className="flex h-full w-full flex-col" style={{ background: "#FFFFFF", paddingTop: 26 }}>
-      <div className="flex flex-col items-center px-3 pb-1.5" style={{ borderBottom: "1px solid rgba(28,26,23,0.08)" }}>
-        <div className="flex items-center" style={{ height: 32 }}>
-          <span className="flex items-center justify-center" style={{ width: 30, height: 30, borderRadius: 99, background: "#6B5BD2", color: PAPER, fontFamily: SANS, fontSize: 12, fontWeight: 600, border: "2px solid #FFFFFF", zIndex: 1 }}>S</span>
-          <span className="flex items-center justify-center overflow-hidden" style={{ width: 32, height: 32, borderRadius: 99, background: LIME, border: "2px solid #FFFFFF", marginLeft: -10, zIndex: 2 }}>
-            <TomatoMascot state="thriving" size={25} />
+    <div className="flex h-full w-full flex-col" style={{ background: "#FFFFFF", paddingTop: 22 }}>
+      <div className="flex flex-col items-center px-3 pb-1" style={{ borderBottom: "1px solid rgba(28,26,23,0.08)" }}>
+        <div className="flex items-center justify-center" style={{ height: 28 }}>
+          <span className="flex items-center justify-center overflow-hidden" style={{ width: 28, height: 28, borderRadius: 99, background: LIME, border: `1.5px solid ${INK}` }}>
+            <TomatoMascot state="thriving" size={22} />
           </span>
         </div>
-        <span style={{ fontFamily: SANS, fontSize: 10.5, fontWeight: 600, color: INK, marginTop: 2 }}>Sam &amp; Marco ›</span>
+        <span style={{ fontFamily: SANS, fontSize: 10, fontWeight: 600, color: INK, marginTop: 1 }}>Marco ›</span>
       </div>
-      <div className="flex flex-1 flex-col justify-end overflow-hidden px-2.5 pb-1.5 pt-1.5" style={{ gap: 3 }}>
+      <div className="flex flex-1 flex-col justify-end overflow-hidden px-2.5 pb-1.5 pt-1" style={{ gap: 3 }}>
         {thread.map((r, i) => {
           const me = r.who === "you";
           return (
-            <div key={i} className="flex flex-col" style={{ alignItems: me ? "flex-end" : "flex-start", marginTop: i > 0 && thread[i - 1].who !== r.who ? 3 : 0 }}>
-              {!me && <span style={{ fontFamily: SANS, fontSize: 7.5, fontWeight: 600, color: r.who === "marco" ? TOMATO : "#6B5BD2", margin: "0 0 1px 9px" }}>{r.who === "marco" ? "Marco" : "Sam"}</span>}
-              <div className="relative" style={{ maxWidth: "80%" }}>
-                {r.react && (
-                  <span className="absolute flex items-center justify-center" style={{ top: -9, left: -8, fontSize: 9, background: "#fff", borderRadius: 99, width: 18, height: 18, border: "1px solid rgba(28,26,23,0.1)", boxShadow: "0 1px 3px rgba(0,0,0,0.12)", zIndex: 3 }}>{r.react}</span>
-                )}
+            <div key={i} className="flex flex-col" style={{ alignItems: me ? "flex-end" : "flex-start", marginTop: i > 0 && thread[i - 1].who !== r.who ? 2 : 0 }}>
+              <div className="relative" style={{ maxWidth: "88%" }}>
                 {r.photo ? (
-                  <div style={{ borderRadius: 13, overflow: "hidden", border: "1px solid rgba(28,26,23,0.12)" }}>
+                  <div style={{ borderRadius: 11, overflow: "hidden", border: "1px solid rgba(28,26,23,0.14)", background: me ? BLUE : "#F3F1EC" }}>
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={img(r.photo)} alt="" referrerPolicy="no-referrer" style={{ width: 118, height: 86, objectFit: "cover", display: "block" }} />
-                    {r.text && <div style={{ background: me ? BLUE : "#E9E9EB", color: me ? "#fff" : INK, fontFamily: SANS, fontSize: 10, padding: "4px 8px" }}>{r.text}</div>}
+                    <img src={img(r.photo)} alt="" referrerPolicy="no-referrer" style={{ width: 122, height: 54, objectFit: "cover", display: "block" }} />
+                    {r.text && <div style={{ color: me ? "#fff" : INK, fontFamily: SANS, fontSize: 9, fontWeight: 600, padding: "4px 7px 2px", lineHeight: 1.2 }}>{r.text}</div>}
+                    {r.badge && <div style={{ padding: "0 7px 4px" }}><span style={{ display: "inline-block", background: LIME, color: INK, fontFamily: MONO, fontSize: 7.5, fontWeight: 700, padding: "1px 5px", borderRadius: 4 }}>{r.badge}</span></div>}
                   </div>
                 ) : (
-                  <span style={{ display: "inline-block", background: me ? BLUE : "#E9E9EB", color: me ? "#FFFFFF" : INK, borderRadius: 15, padding: "5px 9px", fontFamily: SANS, fontSize: 10.5, lineHeight: 1.28, wordBreak: "break-word" }}>{r.text}</span>
+                  <span style={{ display: "inline-block", background: me ? BLUE : "#E9E9EB", color: me ? "#FFFFFF" : INK, borderRadius: 13, padding: "4px 8px", fontFamily: SANS, fontSize: 9.5, lineHeight: 1.28, wordBreak: "break-word" }}>{r.text}</span>
                 )}
               </div>
             </div>
@@ -316,7 +312,7 @@ function TextScreen({ variant }: { variant: "save" | "plan" | "cook" }) {
       </div>
       <div className="flex items-center gap-1.5 px-2.5 pb-2.5 pt-1.5" style={{ borderTop: "1px solid rgba(28,26,23,0.08)" }}>
         <div className="flex flex-1 items-center" style={{ height: 22, borderRadius: 100, border: "1px solid rgba(28,26,23,0.2)", padding: "0 9px" }}>
-          <span style={{ fontFamily: SANS, fontSize: 9.5, color: "rgba(28,26,23,0.4)" }}>iMessage</span>
+          <span style={{ fontFamily: SANS, fontSize: 9.5, color: "rgba(28,26,23,0.4)" }}>Text Marco…</span>
         </div>
         <span className="flex flex-shrink-0 items-center justify-center" style={{ width: 22, height: 22, borderRadius: 99, background: BLUE }}>
           <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round"><path d="M12 19V5M5 12l7-7 7 7" /></svg>

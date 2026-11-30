@@ -20,7 +20,7 @@ export async function GET() {
     "N:;Marco;;;",
     "ORG:Marco — your kitchen",
     `TEL;TYPE=CELL:${number}`,
-    `NOTE:${vText("Text me a recipe link and I'll save it to your kitchen. In a family or friends chat you start from the Marco app, tell me what you cooked and I'll put it on your table.")}`,
+    `NOTE:${vText("Text me any recipe link from TikTok, Instagram, or the web and I'll save it straight to your Kitchen. Ask what to cook, put dinner on your plan, or log a cook.")}`,
     "END:VCARD",
     "",
   ].join("\r\n");

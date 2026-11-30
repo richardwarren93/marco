@@ -26,6 +26,8 @@ interface KitchenData {
   tonight: { title: string; image: string | null; href: string } | null;
   next: { title: string; date: string; href: string } | null;
   peopleCount?: number;
+  weeklyGoal?: { target: number; cookedThisWeek: number; perCookSaved: number } | null;
+  imessage?: { available: boolean; linked: boolean };
 }
 type Member = { user_id: string; role: string; profile: { display_name?: string | null } | null };
 interface HouseholdData { household: { id: string; name: string; invite_code: string; members: Member[] } | null }
@@ -77,6 +79,7 @@ export default function KitchenHub() {
 
         {data && (
           <>
+            {!guideActive && data.weeklyGoal && <GoalSavingsCard goal={data.weeklyGoal} />}
             {/* tonight's dish lives in the hero — don't show it twice */}
             {(() => {
               const fresh = data.feed.filter((f) => !data.tonight || f.href !== data.tonight.href);
@@ -88,10 +91,129 @@ export default function KitchenHub() {
               );
             })()}
             <TopCooks ranked={data.ranked} hideEmpty={guideActive} />
+            {!guideActive && <KitchenShortcuts hh={hh} imessage={data.imessage} />}
           </>
         )}
       </div>
     </div>
+  );
+}
+
+// ── Weekly cooking goal & savings tracker ────────────────────────────────────
+function GoalSavingsCard({ goal }: { goal: { target: number; cookedThisWeek: number; perCookSaved: number } }) {
+  const { target, cookedThisWeek, perCookSaved } = goal;
+  const savedSoFar = cookedThisWeek * perCookSaved;
+  const weeklyPotential = target * perCookSaved;
+  const hit = cookedThisWeek >= target;
+
+  return (
+    <Link
+      href="/i-cooked"
+      className="mt-4 block active:scale-[0.99] transition-transform"
+      style={{
+        background: PAPER,
+        border: `2px solid ${INK}`,
+        borderRadius: 16,
+        padding: "12px 14px",
+        boxShadow: `3px 4px 0 ${INK}`,
+      }}
+    >
+      <div className="flex items-center justify-between gap-2">
+        <div>
+          <div style={{ fontFamily: DISP, fontWeight: 700, fontSize: 15.5, color: INK, lineHeight: 1.1 }}>
+            {hit ? `Goal hit! ${cookedThisWeek} nights cooked 🎉` : `${cookedThisWeek} of ${target} nights cooked`}
+          </div>
+          <div style={{ fontFamily: HAND, fontSize: 13.5, color: INK_SOFT, marginTop: 2 }}>
+            {cookedThisWeek > 0
+              ? `~$${savedSoFar} saved vs takeout this week`
+              : `cook ${target} nights → save ~$${weeklyPotential} this week`}
+          </div>
+        </div>
+        <span
+          className="flex-shrink-0"
+          style={{
+            background: cookedThisWeek > 0 ? LIME : BUTTER,
+            color: INK,
+            fontFamily: DISP,
+            fontWeight: 700,
+            fontSize: 13,
+            padding: "4px 10px",
+            borderRadius: 99,
+            border: `2px solid ${INK}`,
+            transform: "rotate(2deg)",
+            whiteSpace: "nowrap",
+          }}
+        >
+          {cookedThisWeek > 0 ? `+$${savedSoFar}` : `~$${perCookSaved}/cook`}
+        </span>
+      </div>
+
+      {/* Tactile stamp circles for each planned cook night */}
+      <div className="flex items-center gap-2" style={{ marginTop: 10 }}>
+        {Array.from({ length: Math.min(target, 7) }).map((_, i) => {
+          const done = i < cookedThisWeek;
+          return (
+            <span
+              key={i}
+              aria-hidden
+              className="flex items-center justify-center"
+              style={{
+                width: 28,
+                height: 28,
+                borderRadius: 99,
+                background: done ? TOMATO : "transparent",
+                border: done ? `2px solid ${INK}` : `2px dashed rgba(23,20,16,0.35)`,
+                color: PAPER,
+                fontSize: 13,
+                transform: `rotate(${i % 2 ? 4 : -4}deg)`,
+              }}
+            >
+              {done ? "🍳" : ""}
+            </span>
+          );
+        })}
+        <span className="ml-auto" style={{ fontFamily: HAND, fontSize: 13.5, color: TOMATO }}>
+          log a cook →
+        </span>
+      </div>
+    </Link>
+  );
+}
+
+// ── Contextual shortcuts for Marco's differentiators (text + household) ──────
+function KitchenShortcuts({ hh, imessage }: { hh: HouseholdData | undefined; imessage?: { available: boolean; linked: boolean } }) {
+  const shared = (hh?.household?.members?.length ?? 0) >= 2;
+  const showText = imessage ? !imessage.linked : false;
+  const showHousehold = !shared;
+  if (!showText && !showHousehold) return null;
+
+  return (
+    <section style={{ marginTop: 22 }} aria-label="Make Marco effortless">
+      <div className="grid gap-2.5" style={{ gridTemplateColumns: showText && showHousehold ? "1fr 1fr" : "1fr" }}>
+        {showText && (
+          <Link
+            href="/connect/imessage"
+            className="block active:scale-[0.98] transition-transform"
+            style={{ background: PAPER, border: `2px solid ${INK}`, borderRadius: 14, padding: "11px 12px", boxShadow: `2px 3px 0 ${INK}` }}
+          >
+            <div style={{ fontSize: 18 }} aria-hidden>💬</div>
+            <div style={{ fontFamily: DISP, fontWeight: 700, fontSize: 14.5, color: INK, marginTop: 4, lineHeight: 1.1 }}>Text Marco</div>
+            <div style={{ fontFamily: SANS, fontSize: 11.5, color: INK_SOFT, marginTop: 3 }}>Save TikTok &amp; IG links by text</div>
+          </Link>
+        )}
+        {showHousehold && (
+          <Link
+            href="/profile/household"
+            className="block active:scale-[0.98] transition-transform"
+            style={{ background: PAPER, border: `2px solid ${INK}`, borderRadius: 14, padding: "11px 12px", boxShadow: `2px 3px 0 ${INK}` }}
+          >
+            <div style={{ fontSize: 18 }} aria-hidden>🏠</div>
+            <div style={{ fontFamily: DISP, fontWeight: 700, fontSize: 14.5, color: INK, marginTop: 4, lineHeight: 1.1 }}>Share your kitchen</div>
+            <div style={{ fontFamily: SANS, fontSize: 11.5, color: INK_SOFT, marginTop: 3 }}>Sync plan &amp; groceries with household</div>
+          </Link>
+        )}
+      </div>
+    </section>
   );
 }
 

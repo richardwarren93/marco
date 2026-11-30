@@ -114,11 +114,55 @@ export async function GET(request: Request) {
   let people = 0;
   try { people = await peopleCount(admin, user.id); } catch { people = 0; }
 
+  // ── weekly cooking goal + estimated savings this week ───────────────────────
+  let weeklyGoal: { target: number; cookedThisWeek: number; perCookSaved: number } | null = null;
+  try {
+    const [goalRow, prefRow] = await Promise.all([
+      admin.from("cooking_goals").select("weekly_target").eq("user_id", user.id).maybeSingle(),
+      admin.from("user_preferences").select("household_size").eq("user_id", user.id).maybeSingle(),
+    ]);
+    const target = typeof goalRow.data?.weekly_target === "number" ? goalRow.data.weekly_target : null;
+    if (target && target > 0) {
+      const hhSize = Math.max(1, Number(prefRow.data?.household_size) || (peers.length > 0 ? peers.length + 1 : 1));
+      const scale = hhSize === 1 ? 1 : hhSize === 2 ? 1.75 : 2.35;
+      const perCookSaved = Math.round(17.5 * scale);
+
+      // Compute Monday 00:00 of the viewer's week from ?today=YYYY-MM-DD (or UTC today).
+      const baseDate = today && DATE_RX.test(today) ? new Date(`${today}T12:00:00Z`) : new Date();
+      const dow = (baseDate.getUTCDay() + 6) % 7; // 0 = Mon
+      const monday = new Date(baseDate.getTime() - dow * 86400000);
+      const weekStartIso = monday.toISOString().slice(0, 10);
+
+      const cookDays = new Set<string>();
+      for (const c of (cooks.data ?? []) as { created_at?: string | null }[]) {
+        if (c.created_at && c.created_at.slice(0, 10) >= weekStartIso) cookDays.add(c.created_at.slice(0, 10));
+      }
+      const { data: logs } = await admin
+        .from("cooking_logs")
+        .select("cooked_at")
+        .eq("user_id", user.id)
+        .gte("cooked_at", `${weekStartIso}T00:00:00Z`);
+      for (const l of (logs ?? []) as { cooked_at?: string | null }[]) {
+        if (l.cooked_at) cookDays.add(l.cooked_at.slice(0, 10));
+      }
+
+      weeklyGoal = { target, cookedThisWeek: cookDays.size, perCookSaved };
+    }
+  } catch { /* goal strip degrades cleanly if tables are missing */ }
+
+  let imessage = { available: Boolean(process.env.MARCO_IMESSAGE), linked: false };
+  try {
+    const r = await admin.from("imessage_links").select("user_id", { head: true, count: "exact" }).eq("user_id", user.id);
+    imessage = { available: Boolean(process.env.MARCO_IMESSAGE), linked: (r.count ?? 0) > 0 };
+  } catch { /* ignore */ }
+
   return NextResponse.json({
     name: profile.data?.display_name || user.email?.split("@")[0] || "You",
     recipeCount: recipes.count ?? 0,
     cookCount: cooks.count ?? 0,
     feed, tonight, next, ranked: ranked.slice(0, 12),
     peopleCount: people,
+    weeklyGoal,
+    imessage,
   }, { headers: { "Cache-Control": "private, no-store" } });
 }

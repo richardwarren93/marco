@@ -109,20 +109,29 @@ export function Highlight({ children, color = LIME }: { children: React.ReactNod
 export function AuthShell({ children, density = "frame" }: { children: React.ReactNode; density?: "frame" | "full" }) {
   return (
     <div className="relative min-h-[100dvh] w-full overflow-hidden flex flex-col" style={{ ...dotted, color: INK }}>
-      {/* Decorative scatter — bleeds off the four corners so the centre column
-          (headline, fields, buttons) always stays clear. */}
+      {/* Decorative scatter — tucked cleanly into the far corners so the centre
+          column (headings, inputs, CTAs, sign-in links) stays 100% clear even
+          on 375–390 px phones. */}
       <div className="pointer-events-none absolute inset-0" aria-hidden>
         {/* top corners */}
-        <Tape color={BUTTER} w={150} rot={-11} style={{ top: 30, left: -50 }} />
-        <Polaroid src="/onboarding/recipes/mapo-tofu.jpg" caption="saved ✨" rot={8} w={92} style={{ top: 26, right: -34 }} />
-        <Sparkle size={18} color={BUTTER} style={{ top: 132, left: 20 }} />
-        {density === "full" && <Heart size={15} color={PINK} style={{ top: 112, right: 108 }} />}
+        <Tape color={BUTTER} w={132} rot={-12} style={{ top: 18, left: -54 }} />
+        {density === "full" ? (
+          <Polaroid src="/onboarding/recipes/mapo-tofu.jpg" caption="saved ✨" rot={9} w={84} style={{ top: 14, right: -28 }} />
+        ) : (
+          <Tape color={LIME} w={118} rot={11} style={{ top: 20, right: -46 }} />
+        )}
+        <Sparkle size={16} color={BUTTER} style={{ top: 112, left: 16 }} />
+        {density === "full" && <Heart size={14} color={PINK} style={{ top: 102, right: 86 }} />}
 
-        {/* bottom corners (bleed off the bottom so they never block the CTA) */}
-        <Sticker bg={LIME} rot={-7} size={12} style={{ bottom: 6, left: -26 }}>no more lost links</Sticker>
-        <Polaroid src="/onboarding/recipes/Chicken-Shawarma-8.jpg" caption="yum" rot={7} w={82} style={{ bottom: -34, right: -28 }} />
-        <Sparkle size={15} color={BUTTER} style={{ bottom: 92, left: 30 }} />
-        {density === "full" && <Heart size={18} color={TOMATO} style={{ bottom: 150, right: 26 }} />}
+        {/* bottom corners — subtle edge accents that never collide with footer links */}
+        {density === "full" && (
+          <>
+            <Sparkle size={15} color={LIME} style={{ bottom: 132, left: 18 }} />
+            <Heart size={16} color={TOMATO} style={{ bottom: 144, right: 20 }} />
+          </>
+        )}
+        <Tape color={PINK} w={110} rot={-9} style={{ bottom: -8, left: -42, opacity: 0.55 }} />
+        <Tape color={BUTTER} w={110} rot={8} style={{ bottom: -8, right: -42, opacity: 0.65 }} />
       </div>
 
       <div className="relative z-10 flex flex-1 flex-col">{children}</div>

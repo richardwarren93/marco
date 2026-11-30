@@ -15,6 +15,7 @@ import { DIET_OPTIONS, ALLERGY_OPTIONS, tagsSafe, type FoodTag } from "@/lib/coo
 import { guideStore } from "./guideStore";
 import { AnimatePresence, motion } from "motion/react";
 import { SPRING_SHEET, SPRING_STICKER } from "@/lib/motion";
+import { formatMoney, loadSessionSavings } from "@/lib/onboarding-draft";
 import { BUTTER, DISPLAY, HAND, INK, INK_SOFT, LIME, PAPER, PINK, SURFACE, TOMATO } from "@/lib/theme";
 
 const DISP = DISPLAY;
@@ -23,7 +24,7 @@ const img = (p: string) => encodeURI(p);
 const SHEET_SHADOW = `5px 6px 0 ${INK}`;
 
 type Done = Record<string, boolean>;
-type Kind = "around" | "duel" | "action" | "plan" | "graduate";
+type Kind = "around" | "duel" | "action" | "plan" | "text" | "graduate";
 type Step = {
   key: string;
   kind: Kind;
@@ -41,9 +42,9 @@ const STEPS: Step[] = [
   { key: "taste", kind: "duel", chapter: 1, title: "This or that?", body: "Tap the one you'd rather cook." },
   { key: "recipe", kind: "action", chapter: 1, title: "Save your first recipe", body: "Tap + below, then Add a recipe — paste a link or snap a photo. Or let me pick one.", cta: "Add a recipe", ctaRoute: "/recipes?import=1", spotlight: "[data-guide='create']", surprise: true },
   { key: "plan", kind: "plan", chapter: 1, title: "When are you cooking it?", body: "I'll put it on your plan and build your grocery list." },
+  { key: "text", kind: "text", chapter: 1, title: "Save recipes by texting Marco", body: "Send Marco any TikTok, Instagram Reel, or web link in Messages and it lands right in your Kitchen." },
   { key: "graduate", kind: "graduate", chapter: 1, title: "Your kitchen is open", body: "" },
 ];
-const CHAPTER1 = STEPS.filter((s) => s.chapter === 1 && s.kind !== "graduate");
 
 // The this-or-that duel. Explicit allergen/diet tags (shared with the server's
 // starter checks) so we never show a dish someone can't eat.
@@ -104,6 +105,8 @@ export default function MarcoGuide() {
   const [planned, setPlanned] = useState<{ label: string; title: string; image_url: string | null; ingredientCount: number } | null>(null);
   const [planErr, setPlanErr] = useState("");
   const [pickDay, setPickDay] = useState(false);
+  const [textCode, setTextCode] = useState<string | null>(null);
+  const [textErr, setTextErr] = useState("");
   const spinning = useRef(false);
 
   const shown = SHOW_ON.includes(pathname);
@@ -131,8 +134,17 @@ export default function MarcoGuide() {
     });
   }
 
-  // Plan only makes sense once there's a recipe to plan.
-  const applicable = (s: Step) => !(s.key === "plan" && !done?.recipe);
+  const { data: imsg, mutate: mutateImsg } = useSWR<{ linked: boolean; marcoNumber: string | null }>(shown && !done?.graduate ? "/api/imessage/link" : null, fetcher);
+  const canTextMarco = Boolean(imsg?.marcoNumber && !imsg?.linked && !done?.linked);
+
+  // Plan only makes sense once there's a recipe to plan; 1:1 text linking only
+  // shows when Marco's iMessage number is live and the account isn't linked yet.
+  const applicable = (s: Step) => {
+    if (s.key === "plan" && !done?.recipe) return false;
+    if (s.key === "text" && (!done?.plan || !canTextMarco)) return false;
+    return true;
+  };
+  const visibleSteps = STEPS.filter((s) => s.chapter === 1 && s.kind !== "graduate" && (s.key !== "text" || canTextMarco));
   const active = done && skipsLoaded ? STEPS.find((s) => applicable(s) && !done[s.key] && !skipped.includes(s.key)) ?? null : null;
   const holding = !!(planned || reveal || spin); // finish the current beat before advancing
 
@@ -162,16 +174,26 @@ export default function MarcoGuide() {
     let first = true;
     const measure = () => {
       const el = document.querySelector(target);
-      // Bring a reveal target into view INSTANTLY before measuring, so its coach
-      // card is placed once, on the right side, instead of hopping after a scroll.
-      if (el && first && reveal) { first = false; el.scrollIntoView({ block: "center", behavior: "auto" }); }
+      if (el && first && reveal) {
+        first = false;
+        el.scrollIntoView({ block: "center", behavior: "auto" });
+      }
       const r = el ? el.getBoundingClientRect() : null;
       if (reveal) setRevealRect(r); else setRect(r);
     };
-    const t = setTimeout(measure, reveal ? 350 : 0);
-    const id = setInterval(measure, 500);
+    // Measure immediately after layout/scroll, then re-check once images settle.
+    const raf = requestAnimationFrame(measure);
+    const t = setTimeout(measure, 160);
+    const id = setInterval(measure, 400);
     window.addEventListener("resize", measure);
-    return () => { clearTimeout(t); clearInterval(id); window.removeEventListener("resize", measure); };
+    window.addEventListener("scroll", measure, true);
+    return () => {
+      cancelAnimationFrame(raf);
+      clearTimeout(t);
+      clearInterval(id);
+      window.removeEventListener("resize", measure);
+      window.removeEventListener("scroll", measure, true);
+    };
   }, [target, shown, reveal]);
 
   useEffect(() => { guideStore.set(shown && (!!active || holding)); }, [shown, active, holding]);
@@ -278,6 +300,8 @@ export default function MarcoGuide() {
       if (!r.ok) throw new Error(v.error || "That didn't make it onto your plan. Try again.");
       setPlanned({ label, title: v.title, image_url: v.image_url, ingredientCount: v.ingredientCount });
       try { sessionStorage.setItem("marco_plan_label", label); } catch { /* ignore */ }
+      // Refresh /api/kitchen & /api/meal-plan immediately so Tonight's hero card is live.
+      void globalMutate((k) => typeof k === "string" && k.startsWith("/api/"));
     } catch (e) { setPlanErr(e instanceof Error ? e.message : "That didn't make it onto your plan. Try again."); }
     setBusy(false);
   }
@@ -290,6 +314,7 @@ export default function MarcoGuide() {
       if (granted) await mark("notifications").catch(() => {});
     }
     await mutate();
+    try { await globalMutate((k) => typeof k === "string" && k.startsWith("/api/")); } catch { /* ignore */ }
     if (pathname !== "/kitchen") router.push("/kitchen");
     // Set the next beat BEFORE clearing this one, so the plan sheet never flashes back.
     setReveal({ selector: "[data-guide='tab-groceries']", note: "Your grocery list builds itself from your plan. It's right here." });
@@ -306,12 +331,12 @@ export default function MarcoGuide() {
   const toggle = (list: string[], set: (v: string[]) => void, v: string) => { touched.current = true; set(list.includes(v) ? list.filter((x) => x !== v) : [...list, v]); };
 
   // ── shared pieces ──────────────────────────────────────────────────────────
-  const idx = active ? CHAPTER1.findIndex((s) => s.key === active.key) : -1;
+  const idx = active ? visibleSteps.findIndex((s) => s.key === active.key) : -1;
   const header = (title: string) => (
     <>
       {idx >= 0 ? (
-        <div role="img" className="flex items-center gap-1.5" style={{ marginBottom: 12 }} aria-label={`Step ${idx + 1} of ${CHAPTER1.length}`}>
-          {CHAPTER1.map((_, i) => <span key={i} aria-hidden style={{ width: i === idx ? 20 : 7, height: 7, borderRadius: 99, background: i <= idx ? TOMATO : "rgba(23,20,16,0.18)", border: i === idx ? `1.5px solid ${INK}` : "none", transition: "all .3s" }} />)}
+        <div role="img" className="flex items-center gap-1.5" style={{ marginBottom: 12 }} aria-label={`Step ${idx + 1} of ${visibleSteps.length}`}>
+          {visibleSteps.map((_, i) => <span key={i} aria-hidden style={{ width: i === idx ? 20 : 7, height: 7, borderRadius: 99, background: i <= idx ? TOMATO : "rgba(23,20,16,0.18)", border: i === idx ? `1.5px solid ${INK}` : "none", transition: "all .3s" }} />)}
         </div>
       ) : null}
       <div className="flex items-start gap-2.5">
@@ -334,8 +359,24 @@ export default function MarcoGuide() {
     return (
       <div className="fixed inset-0 z-[70]" style={{ pointerEvents: "none" }}>
         {r ? (
-          <div style={{ position: "fixed", top: r.top - pad, left: r.left - pad, width: r.width + pad * 2, height: r.height + pad * 2, borderRadius: 16, boxShadow: `0 0 0 3px ${LIME}, 0 0 0 5.5px ${INK}, 0 0 0 9999px rgba(23,20,16,0.5)`, transition: "all .25s ease" }} />
-        ) : <div style={{ position: "fixed", inset: 0, background: "rgba(23,20,16,0.45)" }} />}
+          <div
+            key="spotlight-ring"
+            style={{
+              position: "fixed",
+              top: r.top - pad,
+              left: r.left - pad,
+              width: r.width + pad * 2,
+              height: r.height + pad * 2,
+              borderRadius: 16,
+              boxShadow: `0 0 0 3px ${LIME}, 0 0 0 5.5px ${INK}, 0 0 0 9999px rgba(23,20,16,0.52)`,
+            }}
+          />
+        ) : (
+          <div
+            key="spotlight-dim"
+            style={{ position: "fixed", inset: 0, background: "rgba(23,20,16,0.45)" }}
+          />
+        )}
         <motion.div role="dialog" aria-label={reveal.note} initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={SPRING_SHEET} className="absolute inset-x-0" style={{ ...cardPos(r), padding: "0 14px", pointerEvents: "auto" }}>
           <div className="mx-auto" style={{ maxWidth: 440, background: PAPER, border: `2.5px solid ${INK}`, borderRadius: 18, padding: 15, boxShadow: SHEET_SHADOW }}>
             <div className="flex items-center gap-2.5">
@@ -386,6 +427,7 @@ export default function MarcoGuide() {
 
   // ── When are you cooking it? — the stamped result + an in-context ask ──────
   if (planned) {
+    const savedPerCook = loadSessionSavings()?.perCookSaved ?? 18;
     return (
       <Sheet sheetKey="planned" label="On the menu">
         <div className="flex items-center gap-3">
@@ -396,12 +438,16 @@ export default function MarcoGuide() {
           <div className="min-w-0">
             <div style={{ display: "inline-block", fontFamily: DISP, fontWeight: 700, fontSize: 13, color: PAPER, background: TOMATO, border: `2px solid ${INK}`, padding: "3px 9px", transform: "rotate(-3deg)", whiteSpace: "nowrap" }}>On the menu: {planned.label.toLowerCase()}</div>
             <div style={{ fontFamily: DISP, fontWeight: 700, fontSize: 19, color: INK, marginTop: 7, lineHeight: 1.1 }}>{planned.title}</div>
-            {planned.ingredientCount > 0 && <div style={{ fontFamily: HAND, fontSize: 15, color: INK, opacity: 0.75, marginTop: 3 }}>its {planned.ingredientCount} ingredients are on your grocery list for that week</div>}
+            {planned.ingredientCount > 0 && (
+              <div style={{ fontFamily: HAND, fontSize: 15, color: INK, opacity: 0.78, marginTop: 3 }}>
+                {planned.ingredientCount} items on your grocery list · ~{formatMoney(savedPerCook)} saved vs takeout
+              </div>
+            )}
           </div>
         </div>
         <div style={{ height: 2, background: "rgba(23,20,16,0.1)", margin: "18px 0 14px" }} />
-        <div style={{ fontFamily: DISP, fontWeight: 700, fontSize: 18, color: INK }}>Can I ping you?</div>
-        <Body text="Turn on notifications so I can reach you about your kitchen. You can turn them off anytime." />
+        <div style={{ fontFamily: DISP, fontWeight: 700, fontSize: 18, color: INK }}>Can I ping you before 6pm?</div>
+        <Body text="A quick nudge before dinner panic hits keeps you cooking (and off delivery apps). Turn off anytime." />
         <div className="mt-3 flex gap-2">
           <button onClick={() => finishPlan(false)} disabled={busy} className="flex-1 disabled:opacity-60" style={{ ...primary, background: PAPER, color: INK, fontSize: 15 }}>Not now</button>
           <button onClick={() => finishPlan(true)} disabled={busy} className="flex-[1.4] disabled:opacity-60" style={{ ...primary, fontSize: 15 }}>Turn on</button>
@@ -462,6 +508,7 @@ export default function MarcoGuide() {
   // ── When are you cooking it? ───────────────────────────────────────────────
   if (active.kind === "plan") {
     const rec = planRecipe?.recipe;
+    const savedPerCook = loadSessionSavings()?.perCookSaved ?? 18;
     const options: [string, Date][] = [["Tonight", new Date()], ["Tomorrow", daysFromNow(1)], ["This weekend", weekendDate()]];
     return (
       <Sheet sheetKey={active.key} label={active.title}>
@@ -472,7 +519,12 @@ export default function MarcoGuide() {
               {/* eslint-disable-next-line @next/next/no-img-element */}
               {rec.image_url ? <img src={img(rec.image_url)} alt="" style={{ width: "100%", aspectRatio: "1/1", objectFit: "cover", display: "block" }} /> : <div style={{ aspectRatio: "1/1", background: BUTTER }} />}
             </div>
-            <div style={{ fontFamily: DISP, fontWeight: 700, fontSize: 18, color: INK, lineHeight: 1.1 }}>{rec.title}</div>
+            <div className="min-w-0">
+              <div style={{ fontFamily: DISP, fontWeight: 700, fontSize: 18, color: INK, lineHeight: 1.1 }}>{rec.title}</div>
+              <span style={{ display: "inline-block", marginTop: 4, background: BUTTER, color: INK, fontFamily: HAND, fontWeight: 700, fontSize: 13, padding: "1px 8px", borderRadius: 99, border: `1.5px solid ${INK}` }}>
+                saves ~{formatMoney(savedPerCook)} vs takeout
+              </span>
+            </div>
           </div>
         )}
         <Body text={active.body} />
@@ -490,20 +542,97 @@ export default function MarcoGuide() {
     );
   }
 
+  // ── Optional 1:1 Text Marco connect beat (only when MARCO_IMESSAGE is live) ─
+  if (active.kind === "text") {
+    const num = imsg?.marcoNumber || "";
+    async function startTextLink() {
+      if (busy) return;
+      setBusy(true); setTextErr("");
+      try {
+        const r = await fetch("/api/imessage/link", { method: "POST" });
+        const v = await r.json();
+        if (!r.ok || !v.code) throw new Error(v.error || "Could not prepare link code.");
+        setTextCode(v.code);
+        if (num) window.location.href = `sms:${num}&body=${encodeURIComponent(`link ${v.code}`)}`;
+      } catch (e) {
+        setTextErr(e instanceof Error ? e.message : "Could not prepare link code.");
+      }
+      setBusy(false);
+    }
+    async function checkTextLink() {
+      setBusy(true);
+      await Promise.all([mutateImsg(), mutate()]);
+      setBusy(false);
+    }
+    return (
+      <Sheet sheetKey={active.key} label={active.title}>
+        {header(active.title)}
+        <Body text={active.body} />
+        {/* Mini 1:1 text preview */}
+        <div style={{ marginTop: 12, background: "#fff", border: `2px solid ${INK}`, borderRadius: 14, padding: "10px 12px" }}>
+          <div className="flex justify-end">
+            <span style={{ background: "#007AFF", color: "#fff", fontFamily: SANS, fontSize: 12.5, padding: "5px 10px", borderRadius: 14 }}>
+              tiktok.com/@chef/chili-pasta
+            </span>
+          </div>
+          <div className="flex justify-start" style={{ marginTop: 6 }}>
+            <span style={{ background: "#EFECE6", color: INK, fontFamily: SANS, fontSize: 12.5, padding: "5px 10px", borderRadius: 14 }}>
+              Saved to your Kitchen 🍅
+            </span>
+          </div>
+        </div>
+        {textCode ? (
+          <div style={{ marginTop: 12 }}>
+            <div style={{ fontFamily: HAND, fontSize: 14, color: INK_SOFT }}>Send this text to Marco, then tap check:</div>
+            <code className="block select-all" style={{ marginTop: 4, background: "#fff", border: `2px dashed ${INK}`, borderRadius: 10, padding: "8px 10px", fontFamily: "ui-monospace, monospace", fontSize: 13 }}>
+              link {textCode}
+            </code>
+            <div className="mt-3 flex gap-2">
+              <button onClick={skipStep} disabled={busy} className="flex-1" style={{ ...primary, background: PAPER, color: INK, fontSize: 15 }}>Continue</button>
+              <button onClick={checkTextLink} disabled={busy} className="flex-[1.3]" style={{ ...primary, fontSize: 15 }}>I sent it ✓</button>
+            </div>
+          </div>
+        ) : (
+          <div className="mt-4 space-y-2">
+            <button onClick={startTextLink} disabled={busy} className="w-full transition-transform active:scale-[0.98] disabled:opacity-60" style={primary}>
+              {busy ? "Preparing…" : "Text Marco to link →"}
+            </button>
+            <div className="flex items-center justify-between px-1 pt-1">
+              <a href="/api/marco/contact" style={{ fontFamily: HAND, fontSize: 14.5, color: TOMATO, textDecoration: "underline" }}>
+                Save Marco contact
+              </a>
+              <button onClick={skipStep} style={{ fontFamily: HAND, fontSize: 14.5, color: INK_SOFT, background: "none", border: "none" }}>
+                Maybe later
+              </button>
+            </div>
+          </div>
+        )}
+        {textErr && <p role="alert" style={{ fontFamily: DISP, fontWeight: 700, fontSize: 14, color: TOMATO, marginTop: 10 }}>{textErr}</p>}
+      </Sheet>
+    );
+  }
+
   // ── Graduation — the one bold moment: your real things, taped in ───────────
   if (active.kind === "graduate") {
     const rec = planRecipe?.recipe;
+    const sessionSavings = loadSessionSavings();
     let planLabel: string | null = null;
     try { planLabel = sessionStorage.getItem("marco_plan_label"); } catch { /* ignore */ }
     const around = [...diets.map((d) => DIET_OPTIONS.find((o) => o.id === d)?.label).filter(Boolean), ...allergies.map((a) => `no ${a.toLowerCase()}`)].slice(0, 4).join(", ");
+    const savingsText = sessionSavings
+      ? `${sessionSavings.weeklyTarget} nights/wk · ~${formatMoney(sessionSavings.yearlySaved)}/yr saved`
+      : "first cook locked · ~$18 saved vs takeout";
     return (
       <div role="dialog" aria-modal="true" aria-labelledby="mg-grad-title" className="fixed inset-0 z-[85] flex flex-col overflow-y-auto overflow-x-hidden" style={{ background: SURFACE, backgroundImage: "radial-gradient(rgba(23,20,16,0.06) 1px, transparent 1px)", backgroundSize: "13px 13px", padding: "calc(env(safe-area-inset-top,0px) + 20px) 22px calc(env(safe-area-inset-bottom,0px) + 22px)", animation: "mg-fade .3s ease both" }}>
         <span aria-hidden style={{ position: "absolute", top: 38, left: -36, width: 170, height: 26, background: BUTTER, opacity: 0.85, transform: "rotate(-12deg)" }} />
         <span aria-hidden style={{ position: "absolute", bottom: 66, right: -40, width: 170, height: 26, background: PINK, opacity: 0.55, transform: "rotate(-9deg)" }} />
         <div className="flex w-full flex-col items-center" style={{ margin: "auto 0", flexShrink: 0 }}>
-          <div aria-hidden style={{ animation: "mg-pop .5s cubic-bezier(0.34,1.56,0.64,1) both", flexShrink: 0 }}><TomatoMascot state="thriving" size={104} greeting /></div>
-          <h2 id="mg-grad-title" tabIndex={-1} style={{ outline: "none", fontFamily: DISP, fontWeight: 700, fontSize: 40, lineHeight: 1.02, color: INK, textAlign: "center", marginTop: 6 }}>Your kitchen is open.</h2>
-          <div className="relative" style={{ marginTop: 26, width: 260, height: 262, flexShrink: 0 }}>
+          <div aria-hidden style={{ animation: "mg-pop .5s cubic-bezier(0.34,1.56,0.64,1) both", flexShrink: 0 }}><TomatoMascot state="thriving" size={100} greeting /></div>
+          <h2 id="mg-grad-title" tabIndex={-1} style={{ outline: "none", fontFamily: DISP, fontWeight: 700, fontSize: 38, lineHeight: 1.02, color: INK, textAlign: "center", marginTop: 6 }}>Your kitchen is open.</h2>
+          <div style={{ marginTop: 10, background: BUTTER, color: INK, fontFamily: DISP, fontWeight: 700, fontSize: 13.5, padding: "5px 13px", borderRadius: 99, border: `2px solid ${INK}`, boxShadow: `2px 3px 0 ${INK}`, transform: "rotate(-1.5deg)" }}>
+            💰 {savingsText}
+          </div>
+          <div className="relative" style={{ marginTop: 22, width: 264, height: 256, flexShrink: 0 }}>
             {rec && (
               <div style={{ position: "absolute", left: 22, top: 0, width: 168, background: "#fff", border: `2.5px solid ${INK}`, padding: 8, paddingBottom: 6, transform: "rotate(-5deg)", boxShadow: `5px 6px 0 ${INK}`, animation: "mg-drop .55s .15s cubic-bezier(0.34,1.4,0.64,1) both" }}>
                 <span aria-hidden style={{ position: "absolute", top: -10, left: 50, width: 64, height: 18, background: LIME, opacity: 0.9, transform: "rotate(4deg)" }} />
@@ -515,7 +644,7 @@ export default function MarcoGuide() {
             {done?.plan && <div style={{ position: "absolute", right: 0, top: 118, fontFamily: DISP, fontWeight: 700, fontSize: 14, color: PAPER, background: TOMATO, border: `2.5px solid ${INK}`, padding: "6px 11px", transform: "rotate(7deg)", boxShadow: `3px 3px 0 ${INK}`, whiteSpace: "nowrap", animation: "mg-drop .5s .45s cubic-bezier(0.34,1.4,0.64,1) both" }}>on the menu: {(planLabel || "soon").toLowerCase()}</div>}
             {around && <div style={{ position: "absolute", left: 0, bottom: 0, maxWidth: 240, fontFamily: HAND, fontWeight: 700, fontSize: 14, color: INK, background: LIME, border: `2px solid ${INK}`, padding: "5px 10px", transform: "rotate(-3deg)", animation: "mg-drop .5s .7s cubic-bezier(0.34,1.4,0.64,1) both" }}>cooking around: {around}</div>}
           </div>
-          <button onClick={graduate} disabled={busy} className="w-full transition-transform active:scale-[0.98] disabled:opacity-60" style={{ ...primary, maxWidth: 360, marginTop: 30, fontSize: 19, padding: "16px 0", boxShadow: `5px 6px 0 ${INK}`, flexShrink: 0 }}>Let&apos;s eat</button>
+          <button onClick={graduate} disabled={busy} className="w-full transition-transform active:scale-[0.98] disabled:opacity-60" style={{ ...primary, maxWidth: 360, marginTop: 24, fontSize: 19, padding: "16px 0", boxShadow: `5px 6px 0 ${INK}`, flexShrink: 0 }}>Let&apos;s cook</button>
         </div>
         <Keyframes />
       </div>
@@ -525,15 +654,35 @@ export default function MarcoGuide() {
 
   // ── Action steps — spotlight the real control + a coach sheet ──────────────
   const pad = 10;
+  const savedPerCook = loadSessionSavings()?.perCookSaved ?? 18;
+  const actionBody = active.key === "recipe"
+    ? `Paste a link, snap a photo, or let me pick one. Every home-cooked dinner saves ~${formatMoney(savedPerCook)} vs takeout.`
+    : active.body;
   return (
     <div className="fixed inset-0 z-[70]" style={{ pointerEvents: "none" }}>
       {rect ? (
-        <div style={{ position: "fixed", top: rect.top - pad, left: rect.left - pad, width: rect.width + pad * 2, height: rect.height + pad * 2, borderRadius: 999, boxShadow: `0 0 0 3px ${LIME}, 0 0 0 5.5px ${INK}, 0 0 0 9999px rgba(23,20,16,0.5)`, transition: "all .25s ease" }} />
-      ) : <div style={{ position: "fixed", inset: 0, background: "rgba(233,226,211,0.55)", backdropFilter: "blur(7px)", WebkitBackdropFilter: "blur(7px)" }} />}
+        <div
+          key="action-spotlight-ring"
+          style={{
+            position: "fixed",
+            top: rect.top - pad,
+            left: rect.left - pad,
+            width: rect.width + pad * 2,
+            height: rect.height + pad * 2,
+            borderRadius: 999,
+            boxShadow: `0 0 0 3px ${LIME}, 0 0 0 5.5px ${INK}, 0 0 0 9999px rgba(23,20,16,0.52)`,
+          }}
+        />
+      ) : (
+        <div
+          key="action-spotlight-dim"
+          style={{ position: "fixed", inset: 0, background: "rgba(233,226,211,0.55)", backdropFilter: "blur(7px)", WebkitBackdropFilter: "blur(7px)" }}
+        />
+      )}
       <motion.div key={active.key} role="dialog" aria-label={active.title} initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={SPRING_SHEET} className="absolute inset-x-0" style={{ ...cardPos(rect), padding: "0 12px", pointerEvents: "auto" }}>
         <div className="relative mx-auto" style={{ maxWidth: 440, background: PAPER, border: `2.5px solid ${INK}`, borderRadius: 20, padding: "18px 16px 16px", boxShadow: SHEET_SHADOW }}>
           {header(active.title)}
-          <Body text={active.body} />
+          <Body text={actionBody} />
           <button onClick={() => active.ctaRoute && router.push(active.ctaRoute)} disabled={busy} className="mt-4 w-full transition-transform active:scale-[0.98] disabled:opacity-60" style={primary}>{active.cta}</button>
           {active.surprise && reel.length > 0 && <button onClick={surpriseMe} className="mt-2.5 w-full transition-transform active:scale-[0.98]" style={{ ...primary, background: BUTTER, color: INK, fontSize: 16, padding: "12px 0" }}>🎰 Surprise me</button>}
         </div>
@@ -558,11 +707,14 @@ function Sheet({ children, sheetKey, label }: { children: React.ReactNode; sheet
   // it runs once per card, not on every render.
   const ref = useCallback((el: HTMLDivElement | null) => { el?.focus({ preventScroll: true }); }, []);
   return (
-    <div role="dialog" aria-modal="true" aria-label={label} className="fixed inset-0 z-[70] flex items-end justify-center" style={{ background: "rgba(233,226,211,0.55)", backdropFilter: "blur(7px)", WebkitBackdropFilter: "blur(7px)", padding: "14px 12px calc(env(safe-area-inset-bottom,0px) + 14px)", animation: "mg-fade .25s ease both" }}>
+    <div role="dialog" aria-modal="true" aria-label={label} className="fixed inset-0 z-[70] flex items-end justify-center" style={{ background: "rgba(233,226,211,0.55)", backdropFilter: "blur(7px)", WebkitBackdropFilter: "blur(7px)", padding: "18px 12px calc(env(safe-area-inset-bottom,0px) + 14px)", animation: "mg-fade .25s ease both" }}>
       <AnimatePresence mode="wait">
-      <motion.div ref={ref} tabIndex={-1} key={sheetKey} initial={{ opacity: 0, y: 26 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 12, transition: { duration: 0.14 } }} transition={SPRING_SHEET} className="relative w-full" style={{ maxWidth: 440, background: PAPER, border: `2.5px solid ${INK}`, borderRadius: 22, padding: "20px 18px 18px", boxShadow: SHEET_SHADOW, maxHeight: "86dvh", overflowY: "auto", outline: "none" }}>
-        <span aria-hidden style={{ position: "absolute", top: -11, left: "50%", width: 78, height: 20, marginLeft: -39, background: BUTTER, opacity: 0.85, transform: "rotate(-3deg)", border: "1px solid rgba(23,20,16,0.15)" }} />
-        {children}
+      {/* Outer wrapper owns the tape so inner overflowY:auto never slices it in half */}
+      <motion.div ref={ref} tabIndex={-1} key={sheetKey} initial={{ opacity: 0, y: 26 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 12, transition: { duration: 0.14 } }} transition={SPRING_SHEET} className="relative w-full" style={{ maxWidth: 440, outline: "none" }}>
+        <span aria-hidden style={{ position: "absolute", top: -11, left: "50%", width: 78, height: 20, marginLeft: -39, background: BUTTER, opacity: 0.9, transform: "rotate(-3deg)", border: "1px solid rgba(23,20,16,0.15)", zIndex: 2, pointerEvents: "none" }} />
+        <div style={{ background: PAPER, border: `2.5px solid ${INK}`, borderRadius: 22, padding: "20px 18px 18px", boxShadow: SHEET_SHADOW, maxHeight: "84dvh", overflowY: "auto" }}>
+          {children}
+        </div>
       </motion.div>
       </AnimatePresence>
       <Keyframes />
