@@ -9,7 +9,6 @@ import { useRecipes, useCollections, apiFetcher } from "@/lib/hooks/use-data";
 import RecipeBrowser from "@/components/recipes/RecipeBrowser";
 import PageHeader from "@/components/layout/PageHeader";
 import KitchenSurface from "@/components/layout/KitchenSurface";
-import KitchenTabs from "@/components/layout/KitchenTabs";
 
 const ImportRecipeSheet = dynamic(() => import("@/components/recipes/ImportRecipeSheet"), { ssr: false });
 const AddMealSheet = dynamic(() => import("@/components/meal-plan/AddMealSheet"), { ssr: false });
@@ -117,7 +116,6 @@ function RecipesInner() {
   return (
     <KitchenSurface>
       <PageHeader title="My Recipes" subtitle="everything you've saved" avatar />
-      <div className="px-4"><KitchenTabs /></div>
       <RecipeBrowser
         mode="library"
         recipes={recipes}

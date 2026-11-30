@@ -11,7 +11,6 @@ import { useRouter } from "next/navigation";
 import useSWR from "swr";
 import { useGuideActive } from "@/components/guide/guideStore";
 import PageHeader from "@/components/layout/PageHeader";
-import KitchenTabs from "@/components/layout/KitchenTabs";
 import TodaySpotlight, { type SpotlightItem } from "@/components/kitchen/TodaySpotlight";
 import RecipeMasonryCard, { type MasonryRecipeItem } from "@/components/kitchen/RecipeMasonryCard";
 import TableLobby, { type LobbyPotluck } from "@/components/social/TableLobby";
@@ -84,6 +83,8 @@ interface FriendsActivityResponse {
     meal_type?: string;
     prep_time_minutes?: number | null;
     cook_time_minutes?: number | null;
+    owner_name?: string;
+    owner_avatar?: string | null;
     friend_name?: string;
     friend_avatar?: string | null;
     saved_by?: { name: string; avatar: string | null };
@@ -398,8 +399,8 @@ export default function KitchenHub() {
         title: r.title,
         image: r.image_url,
         href: `/recipes/${r.id}`,
-        authorName: r.saved_by?.name || r.friend_name || "Friend",
-        authorAvatarUrl: r.saved_by?.avatar ?? r.friend_avatar ?? null,
+        authorName: r.owner_name || r.saved_by?.name || r.friend_name || "Friend",
+        authorAvatarUrl: r.owner_avatar ?? r.saved_by?.avatar ?? r.friend_avatar ?? null,
         sourceKind: "friend",
         metaText: total > 0 ? `${total}m` : r.meal_type || "saved",
         saveable: {
@@ -441,9 +442,6 @@ export default function KitchenHub() {
         <PageHeader title={data ? `${data.name}'s kitchen` : "Your kitchen"} avatar bell />
 
         <People hh={hh} guideActive={guideActive} />
-
-        {/* Quick jump to Recipes · Discover · Meal plan · Groceries */}
-        <KitchenTabs />
 
         {error && (
           <div role="alert" className="mt-4 rounded-xl bg-white p-4" style={{ border: `2px solid ${INK}` }}>

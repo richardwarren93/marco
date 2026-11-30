@@ -10,7 +10,6 @@ import ScheduleScreen from "@/components/meal-plan/ScheduleScreen";
 import AssignDaysScreen, { type DayAssignment } from "@/components/meal-plan/AssignDaysScreen";
 import PageHeader from "@/components/layout/PageHeader";
 import KitchenSurface from "@/components/layout/KitchenSurface";
-import KitchenTabs from "@/components/layout/KitchenTabs";
 import type { MealPlan, Recipe } from "@/types";
 import { useToast } from "@/components/ui/Toast";
 
@@ -291,7 +290,6 @@ function MealPlanInner() {
   return (
     <KitchenSurface>
       <PageHeader title="Meal plan" subtitle="your week, sorted" avatar />
-      <div className="px-4"><KitchenTabs /></div>
       {error && (
         <div className="bg-red-50 text-red-600 px-4 py-2 text-sm">{error}</div>
       )}

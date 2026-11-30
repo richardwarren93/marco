@@ -13,7 +13,6 @@ import { createClient } from "@/lib/supabase/client";
 import { useRecipes } from "@/lib/hooks/use-data";
 import PageHeader from "@/components/layout/PageHeader";
 import KitchenSurface from "@/components/layout/KitchenSurface";
-import KitchenTabs from "@/components/layout/KitchenTabs";
 
 const DiscoverTab = dynamic(() => import("@/components/recipes/DiscoverTab"));
 const AddMealSheet = dynamic(() => import("@/components/meal-plan/AddMealSheet"), { ssr: false });
@@ -66,7 +65,6 @@ function DiscoverInner() {
   return (
     <KitchenSurface>
       <PageHeader title="Discover" subtitle="find your next cook" avatar />
-      <div className="px-4"><KitchenTabs /></div>
       <DiscoverTab
         onAddToMealPlan={(id) => {
           const recipe = recipes.find((r) => r.id === id);
