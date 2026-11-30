@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { CREAM, INK, TEAL, TOMATO } from "@/lib/theme";
+import type { SavedBugReport } from "@/app/api/bug-reports/route";
 
 // Marco internal analytics — DEV ONLY. This page exposes aggregate data across
 // ALL users via the service-role client, so it must never ship to production:
@@ -103,6 +104,8 @@ export default async function AdminAnalyticsPage() {
     friendsAccepted,
     recipeShares,
     collections,
+    bugReportRows,
+    userPrefRows,
   ] = await Promise.all([
     fetchAll(admin, "user_profiles", "created_at, onboarding_completed, subscription_tier"),
     fetchAll(admin, "recipes", "created_at, source_platform"),
@@ -114,7 +117,26 @@ export default async function AdminAnalyticsPage() {
     countRows(admin, "friendships", (q: any) => q.eq("status", "accepted")),
     countRows(admin, "recipe_shares"),
     countRows(admin, "collections"),
+    fetchAll(admin, "bug_reports", "*"),
+    fetchAll(admin, "user_preferences", "taste_profile"),
   ]);
+
+  // ── Bug Reports (merge dedicated table + user_preferences fallback) ──
+  const bugMap = new Map<string, SavedBugReport>();
+  for (const row of bugReportRows) {
+    const r = row as unknown as SavedBugReport;
+    if (r?.id) bugMap.set(r.id, r);
+  }
+  for (const pref of userPrefRows) {
+    const tp = pref.taste_profile as Record<string, unknown> | null;
+    const list = Array.isArray(tp?.bug_reports) ? (tp.bug_reports as SavedBugReport[]) : [];
+    for (const r of list) {
+      if (r?.id && !bugMap.has(r.id)) bugMap.set(r.id, r);
+    }
+  }
+  const bugReports = [...bugMap.values()].sort(
+    (a, b) => Date.parse(b.created_at) - Date.parse(a.created_at)
+  );
 
   // ── Growth ──
   const totalUsers = profiles.length;
@@ -201,6 +223,94 @@ export default async function AdminAnalyticsPage() {
           <p style={{ color: "#9b938a", fontSize: 12, marginTop: 10, fontStyle: "italic" }}>
             Plus numbers populate once RevenueCat is live (Phase 2). Until then everyone is on free.
           </p>
+        </Section>
+
+        {/* ── Bug Reports ── */}
+        <Section title={`Bug Reports (${bugReports.length})`}>
+          {bugReports.length === 0 ? (
+            <div style={{ background: "white", borderRadius: 16, padding: "18px 20px", fontSize: 13, color: "#8a8178", boxShadow: "0 1px 3px rgba(0,0,0,0.04), 0 0 0 1px rgba(0,0,0,0.05)" }}>
+              No bug reports submitted yet.
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {bugReports.slice(0, 50).map((b) => (
+                <div
+                  key={b.id}
+                  style={{
+                    background: "white",
+                    borderRadius: 16,
+                    padding: "16px 18px",
+                    boxShadow: "0 1px 3px rgba(0,0,0,0.04), 0 0 0 1px rgba(0,0,0,0.05)",
+                  }}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        style={{
+                          fontFamily: "var(--font-mono, monospace)",
+                          fontSize: 10,
+                          fontWeight: 700,
+                          textTransform: "uppercase",
+                          letterSpacing: "0.08em",
+                          padding: "3px 8px",
+                          borderRadius: 999,
+                          background: b.category === "idea" ? "rgba(26,122,107,0.12)" : "rgba(224,78,57,0.12)",
+                          color: b.category === "idea" ? TEAL : TOMATO,
+                        }}
+                      >
+                        {b.category}
+                      </span>
+                      <span style={{ fontSize: 12.5, fontWeight: 700, color: INK }}>
+                        {b.display_name || b.user_email || b.user_id.slice(0, 8)}
+                      </span>
+                      {b.user_email && b.display_name && (
+                        <span style={{ fontSize: 11.5, color: "#8a8178" }}>({b.user_email})</span>
+                      )}
+                      {b.page && (
+                        <span style={{ fontFamily: "var(--font-mono, monospace)", fontSize: 11, color: "#6b635a", background: "#f4f0e8", padding: "2px 7px", borderRadius: 6 }}>
+                          {b.page}
+                        </span>
+                      )}
+                    </div>
+                    <span style={{ fontFamily: "var(--font-mono, monospace)", fontSize: 10.5, color: "#9b938a" }}>
+                      {new Date(b.created_at).toLocaleString()}
+                      {b.viewport ? ` · ${b.viewport}` : ""}
+                    </span>
+                  </div>
+                  <p style={{ fontSize: 13.5, color: INK, lineHeight: 1.5, whiteSpace: "pre-wrap" }}>
+                    {b.description}
+                  </p>
+                  {Array.isArray(b.screenshots) && b.screenshots.length > 0 && (
+                    <div className="flex flex-wrap gap-2.5 mt-3">
+                      {b.screenshots.map((url, idx) => (
+                        <a
+                          key={idx}
+                          href={url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          style={{
+                            display: "block",
+                            width: 84,
+                            height: 84,
+                            borderRadius: 10,
+                            overflow: "hidden",
+                            border: "1px solid rgba(0,0,0,0.08)",
+                          }}
+                        >
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={url}
+                            alt={`Bug screenshot ${idx + 1}`}
+                            style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                          />
+                        </a>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
         </Section>
       </div>
     </div>

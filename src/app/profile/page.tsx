@@ -15,6 +15,7 @@ import KitchenSurface from "@/components/layout/KitchenSurface";
 import { BUTTER, DISPLAY, HAND, INK, INK_MUTED, LIME, MONO, PAPER, TOMATO } from "@/lib/theme";
 
 const KitchenReceiptSheet = dynamic(() => import("@/components/kitchen/KitchenReceiptSheet"), { ssr: false });
+const ReportBugSheet = dynamic(() => import("@/components/profile/ReportBugSheet"), { ssr: false });
 
 interface ReceiptSummary {
   persona: { title: string; emoji: string };
@@ -75,6 +76,7 @@ export default function ProfilePage() {
   const { data: householdData } = useSWR<HouseholdTile>("/api/household", apiFetcher, { revalidateOnFocus: false });
   const { data: receipt } = useSWR<ReceiptSummary>("/api/kitchen-receipt", apiFetcher, { revalidateOnFocus: false, dedupingInterval: 60000 });
   const [receiptOpen, setReceiptOpen] = useState(false);
+  const [bugSheetOpen, setBugSheetOpen] = useState(false);
 
   // Guest detection — the hub only shows a slim banner; the upgrade flow lives
   // on /profile/account.
@@ -495,8 +497,26 @@ export default function ProfilePage() {
             <Chevron />
           </Link>
         ))}
+
+        {/* Report a bug — opens inline modal with description + screenshots */}
+        <button
+          type="button"
+          onClick={() => setBugSheetOpen(true)}
+          className="flex w-full items-center gap-3 px-4 py-3.5 text-left active:bg-black/[0.03] transition-colors"
+          style={{ borderTop: `2px solid ${INK}1f`, background: "transparent" }}
+        >
+          <span className="text-[16px] flex-shrink-0" aria-hidden>🐛</span>
+          <span className="text-[13.5px] flex-1" style={{ color: INK, fontFamily: DISPLAY, fontWeight: 700 }}>
+            Report a bug
+          </span>
+          <span className="text-[12px] flex-shrink-0" style={{ color: INK, opacity: 0.55, fontFamily: HAND }}>
+            screenshots welcome
+          </span>
+          <Chevron />
+        </button>
       </div>
       {receiptOpen && <KitchenReceiptSheet onClose={() => setReceiptOpen(false)} />}
+      {bugSheetOpen && <ReportBugSheet onClose={() => setBugSheetOpen(false)} />}
       </div>
     </KitchenSurface>
   );
