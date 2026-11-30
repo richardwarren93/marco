@@ -9,7 +9,9 @@ import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { motion } from "motion/react";
 import useSWR from "swr";
+import { SPRING_STICKER } from "@/lib/motion";
 import { useGuideActive } from "@/components/guide/guideStore";
 import PageHeader from "@/components/layout/PageHeader";
 import TodaySpotlight, { type SpotlightItem } from "@/components/kitchen/TodaySpotlight";
@@ -453,14 +455,14 @@ export default function KitchenHub() {
         backgroundImage: "radial-gradient(rgba(23,20,16,0.05) 1px, transparent 1px)",
         backgroundSize: "13px 13px",
         color: INK,
+        paddingBottom: 130,
       }}
     >
-      <div
-        className="mx-auto w-full max-w-lg px-4"
-        style={{ paddingTop: "calc(env(safe-area-inset-top,0px) + 14px)", paddingBottom: 130 }}
-      >
-        <PageHeader title={data ? `${data.name}'s kitchen` : "Your kitchen"} avatar bell />
+      {/* Keep PageHeader outside the inner px-4 wrapper so its top/side insets
+          match Recipes, Discover, Plan, and Groceries to the exact pixel. */}
+      <PageHeader title={data ? `${data.name}'s kitchen` : "Your kitchen"} avatar bell />
 
+      <div className="mx-auto w-full max-w-lg px-4">
         <People hh={hh} guideActive={guideActive} />
 
         {error && (
@@ -597,7 +599,9 @@ export default function KitchenHub() {
                   </svg>
                 )}
                 {active && (
-                  <span
+                  <motion.span
+                    layoutId="home-tab-underline"
+                    transition={SPRING_STICKER}
                     aria-hidden
                     style={{
                       position: "absolute",

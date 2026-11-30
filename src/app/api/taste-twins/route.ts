@@ -98,7 +98,10 @@ export async function GET() {
     spicy: Number(cached?.all?.spicy ?? 70),
   };
 
-  const candidates = community.filter((c) => !myTitles.has(c.normalizedTitle) && c.image_url);
+  const nonMealRx = /\b(coffee|espresso|latte|matcha|tea|water|lemonade|smoothie|juice|cocktail|mocktail|syrup|dressing|frosting)\b/i;
+  const candidates = community.filter(
+    (c) => !myTitles.has(c.normalizedTitle) && c.image_url && !nonMealRx.test(c.title)
+  );
   const usedRecipeIds = new Set<string>();
 
   const twins = ARCHETYPES.map((arch, idx) => {

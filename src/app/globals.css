@@ -1,8 +1,5 @@
-/* Google Fonts @import must come FIRST per CSS spec — before
-   @import "tailwindcss" and before any other rules. Turbopack dev
-   server enforces this strictly (production build emits a warning
-   but still ships). */
-@import url('https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght,SOFT@0,9..144,300..900,0..100;1,9..144,300..900,0..100&family=Caveat:wght@600;700&family=Geist+Mono:wght@400..600&display=swap');
+/* All brand fonts (Geist, Geist Mono, Fraunces, Caveat) are self-hosted via
+   next/font/google in src/app/layout.tsx — no render-blocking external CSS @import. */
 @import "tailwindcss";
 @source not "../../.claude";
 
@@ -46,8 +43,8 @@
 
   /* Type families */
   --font-display: var(--font-fraunces), 'Fraunces', Georgia, 'Times New Roman', serif;
-  --font-script: 'Caveat', 'Comic Sans MS', cursive;
-  --font-mono: 'Geist Mono', ui-monospace, 'SFMono-Regular', monospace;
+  --font-script: var(--font-caveat), 'Caveat', 'Comic Sans MS', cursive;
+  --font-mono: var(--font-geist-mono), 'Geist Mono', ui-monospace, 'SFMono-Regular', monospace;
 
   /* The "beautiful chaos" faces. These were pasted literally into 37 files as
      `'"Marker Felt", Georgia, serif'`, which meant every non-Apple device
@@ -162,6 +159,8 @@ html {
   overscroll-behavior: none;
   /* Use the full screen including notch/home-indicator areas */
   height: 100%;
+  -webkit-tap-highlight-color: transparent;
+  scroll-behavior: smooth;
   /* NB: the cream canvas colour is set as a `bg-[#F5EEE2]` utility on <html>
      in layout.tsx — declaring `background` here gets dropped by the Tailwind
      v4 / Lightning CSS pipeline. */
@@ -170,6 +169,11 @@ html {
      bottom URL toolbar already covers the home-indicator area, so we
      stay at 0px and avoid double-padding. */
   --safe-bottom: 0px;
+}
+
+button, a, [role="button"] {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
 }
 
 @media (display-mode: standalone) {

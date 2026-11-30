@@ -23,6 +23,8 @@ function estimateCosts(title: string, totalTime: number): { homeCost: number; ta
   return { homeCost: totalTime <= 25 ? 7 : 8, takeoutCost: 26 };
 }
 
+const NON_MEAL_RX = /\b(coffee|espresso|latte|matcha|tea|water|lemonade|smoothie|juice|cocktail|mocktail|syrup|dressing|sauce only|frosting)\b/i;
+
 function pickDishesForVibe(
   vibe: string,
   ownRecipes: Array<{ id: string; title: string; image_url: string | null; prep_time_minutes: number | null; cook_time_minutes: number | null; meal_type: string | null; tags: string[] | null }>,
@@ -33,7 +35,7 @@ function pickDishesForVibe(
 
   const pushDish = (d: DuelDish) => {
     const key = d.title.toLowerCase().replace(/[^a-z0-9]/g, "");
-    if (seen.has(key) || !d.image) return;
+    if (seen.has(key) || !d.image || NON_MEAL_RX.test(d.title)) return;
     seen.add(key);
     out.push(d);
   };

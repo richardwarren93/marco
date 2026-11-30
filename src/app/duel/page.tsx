@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import DuelCardDeck from "@/components/duel/DuelCardDeck";
 import { DUEL_VIBES, type DuelDish } from "@/lib/entertainment";
 import { BUTTER, CREAM_WARM, DISPLAY, HAND, INK, INK_SOFT, LIME, MONO, PAPER, SURFACE, TOMATO } from "@/lib/theme";
 
@@ -242,141 +243,14 @@ export default function DinnerDuelCreatePage() {
 
         {/* ── STAGE 2: RAPID 5-CARD SWIPE ─────────────────────────────────── */}
         {stage === "swipe" && currentDish && (
-          <div className="mt-5">
-            {/* Progress pills */}
-            <div className="flex items-center gap-1.5">
-              {dishes.map((d, i) => (
-                <div
-                  key={d.id}
-                  className="flex-1"
-                  style={{
-                    height: 6,
-                    borderRadius: 99,
-                    background: i < idx ? LIME : i === idx ? TOMATO : "rgba(23,20,16,0.14)",
-                    border: i <= idx ? `1.5px solid ${INK}` : "none",
-                  }}
-                />
-              ))}
-              <span style={{ fontFamily: MONO, fontSize: 11, fontWeight: 700, color: INK_SOFT, marginLeft: 4 }}>
-                {idx + 1}/{dishes.length}
-              </span>
-            </div>
-
-            {/* Dish Card */}
-            <div
-              key={currentDish.id}
-              className="mt-4 overflow-hidden"
-              style={{
-                background: PAPER,
-                border: `2.5px solid ${INK}`,
-                borderRadius: 24,
-                boxShadow: `5px 6px 0 ${INK}`,
-              }}
-            >
-              <div className="relative w-full" style={{ aspectRatio: "4 / 4.2", background: CREAM_WARM }}>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={safeSrc(currentDish.image)}
-                  alt={currentDish.title}
-                  fetchPriority="high"
-                  referrerPolicy="no-referrer"
-                  className="absolute inset-0 h-full w-full object-cover"
-                />
-                {/* Savings sticker */}
-                <span
-                  className="absolute top-3 left-3"
-                  style={{
-                    background: LIME,
-                    color: INK,
-                    fontFamily: DISP,
-                    fontWeight: 700,
-                    fontSize: 12.5,
-                    padding: "4px 10px",
-                    borderRadius: 99,
-                    border: `2px solid ${INK}`,
-                    boxShadow: `2px 2px 0 ${INK}`,
-                    transform: "rotate(-2.5deg)",
-                  }}
-                >
-                  save ~${Math.max(10, currentDish.takeoutCost - currentDish.homeCost)} vs takeout
-                </span>
-                <span
-                  className="absolute top-3 right-3"
-                  style={{
-                    background: "rgba(23,20,16,0.82)",
-                    color: PAPER,
-                    fontFamily: MONO,
-                    fontSize: 11,
-                    fontWeight: 700,
-                    padding: "4px 9px",
-                    borderRadius: 99,
-                  }}
-                >
-                  {currentDish.totalTime} MIN
-                </span>
-                <div
-                  className="absolute inset-x-0 bottom-0"
-                  style={{
-                    padding: "44px 18px 16px",
-                    background: "linear-gradient(to top, rgba(23,20,16,0.92) 0%, rgba(23,20,16,0.55) 55%, transparent 100%)",
-                  }}
-                >
-                  <div style={{ fontFamily: DISP, fontWeight: 700, fontSize: 26, lineHeight: 1.08, color: PAPER }}>
-                    {currentDish.title}
-                  </div>
-                  <div className="mt-1.5 flex items-center gap-2" style={{ fontFamily: SANS, fontSize: 13, color: BUTTER, fontWeight: 600 }}>
-                    <span>~${currentDish.homeCost} home</span>
-                    <span style={{ color: "rgba(251,247,238,0.6)" }}>vs ~${currentDish.takeoutCost} delivery</span>
-                    <span style={{ color: "rgba(251,247,238,0.75)" }}>· {currentDish.vibeTag}</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Tactile Yes/No action buttons */}
-            <div className="mt-5 grid grid-cols-2 gap-3">
-              <button
-                type="button"
-                disabled={saving}
-                onClick={() => void handleSwipe(false)}
-                className="flex items-center justify-center gap-2 active:scale-95 transition-transform"
-                style={{
-                  minHeight: 58,
-                  background: PAPER,
-                  color: INK,
-                  fontFamily: DISP,
-                  fontWeight: 700,
-                  fontSize: 17,
-                  border: `2.5px solid ${INK}`,
-                  borderRadius: 18,
-                  boxShadow: `3px 4px 0 ${INK}`,
-                }}
-              >
-                <span>✕</span>
-                <span>Skip</span>
-              </button>
-              <button
-                type="button"
-                disabled={saving}
-                onClick={() => void handleSwipe(true)}
-                className="flex items-center justify-center gap-2 active:scale-95 transition-transform"
-                style={{
-                  minHeight: 58,
-                  background: TOMATO,
-                  color: PAPER,
-                  fontFamily: DISP,
-                  fontWeight: 700,
-                  fontSize: 17,
-                  border: `2.5px solid ${INK}`,
-                  borderRadius: 18,
-                  boxShadow: `3px 4px 0 ${INK}`,
-                }}
-              >
-                <span>🔥</span>
-                <span>I&apos;d eat this</span>
-              </button>
-            </div>
-          </div>
+          <DuelCardDeck
+            dishes={dishes}
+            idx={idx}
+            busy={saving}
+            skipLabel="Skip"
+            likeLabel="I'd eat this"
+            onChoice={(like) => void handleSwipe(like)}
+          />
         )}
 
         {/* ── STAGE 3: SHARE DUEL LINK ────────────────────────────────────── */}

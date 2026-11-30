@@ -220,19 +220,21 @@ export default function DiscoverTab({
           ) : null}
         </div>
       ) : (
-        /* ── Friends' Favorites (default) ──────────────────────── */
+        /* ── Friends' Favorites + Taste Twins (default) ─────────── */
         <section>
-          <div className="flex items-center justify-between mb-4 px-0.5">
-            <h2 style={{ fontFamily: "var(--font-display, 'Fraunces', Georgia, serif)", fontVariationSettings: '"opsz" 60, "wght" 600', fontSize: 22, letterSpacing: "-0.015em", color: INK }}>
-              Friends&apos; Favorites
-            </h2>
-            <Link href="/friends" className="flex items-center gap-0.5 text-[12.5px] font-semibold active:scale-95" style={{ color: "var(--ink-soft, #4A4742)" }}>
-              Friends
-              <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
-              </svg>
-            </Link>
-          </div>
+          {(friendRecipes.length > 0 || friendsLoading) && (
+            <div className="flex items-center justify-between mb-4 px-0.5">
+              <h2 style={{ fontFamily: "var(--font-display, 'Fraunces', Georgia, serif)", fontVariationSettings: '"opsz" 60, "wght" 600', fontSize: 22, letterSpacing: "-0.015em", color: INK }}>
+                Friends&apos; Favorites
+              </h2>
+              <Link href="/friends" className="flex items-center gap-0.5 text-[12.5px] font-semibold active:scale-95" style={{ color: "var(--ink-soft, #4A4742)" }}>
+                Friends
+                <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+                </svg>
+              </Link>
+            </div>
+          )}
 
           {friendRecipes.length > 0 ? (
             <>
@@ -248,7 +250,7 @@ export default function DiscoverTab({
               <p className="marco-mono" style={{ color: "var(--ink-soft, #4A4742)" }}>Loading…</p>
             </div>
           ) : (
-            <TasteTwinsSection compactHeader />
+            <TasteTwinsSection />
           )}
         </section>
       )}

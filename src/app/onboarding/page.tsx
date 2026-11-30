@@ -37,7 +37,11 @@ export default function OnboardingPage() {
     let active = true;
     async function load() {
       const r = await fetch("/api/profile", { cache: "no-store" });
-      if (r.status === 401) { router.replace("/auth/login"); return; }
+      if (r.status === 401) {
+        await createClient().auth.signOut().catch(() => {});
+        router.replace("/auth/login");
+        return;
+      }
       if (!r.ok) throw new Error("Your profile could not be loaded. Please retry.");
       const data = await r.json();
       if (!active) return;

@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, Fraunces, Caveat } from "next/font/google";
+import { Geist, Geist_Mono, Fraunces, Caveat } from "next/font/google";
 import Script from "next/script";
 import "./globals.css";
 import AppMain from "@/components/layout/AppMain";
@@ -10,6 +10,12 @@ import { CREAM } from "@/lib/theme";
 const geistSans = Geist({
   variable: "--font-geist-sans",
   subsets: ["latin"],
+});
+
+const geistMono = Geist_Mono({
+  variable: "--font-geist-mono",
+  subsets: ["latin"],
+  display: "swap",
 });
 
 // Warm humanist display serif — the brand voice for headlines. Self-hosted by
@@ -68,7 +74,7 @@ export default function RootLayout({
     // Cream on <html> paints the canvas itself: with viewport-fit=cover the
     // iOS WebView extends under the home indicator, and any strip the body
     // doesn't cover (there, or in a rubber-band overscroll) showed up white.
-    <html lang="en" className={`${geistSans.variable} ${fraunces.variable} ${caveat.variable} bg-[var(--cream)]`}>
+    <html lang="en" className={`${geistSans.variable} ${geistMono.variable} ${fraunces.variable} ${caveat.variable} bg-[var(--cream)]`}>
       <body className="font-sans antialiased bg-[var(--cream)] text-[var(--ink)] h-full flex flex-col overscroll-none">
         {/* Prevent pinch-to-zoom and visual-viewport scroll on iOS PWA */}
         <Script id="prevent-zoom" strategy="afterInteractive">{`
