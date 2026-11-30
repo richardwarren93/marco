@@ -76,7 +76,7 @@ export async function GET(request: Request) {
   // (yours first when you both planned one). Admin: housemates' plans and
   // recipes aren't readable under RLS; scoped to you + your household only.
   let tonight: { title: string; image: string | null; href: string } | null = null;
-  let next: { title: string; date: string; href: string } | null = null;
+  let next: { title: string; date: string; image: string | null; href: string } | null = null;
   if (today && DATE_RX.test(today)) {
     const { data: plans } = await admin.from("meal_plans").select("user_id,planned_date,meal_type,recipe_id,recipes(title,image_url)").in("user_id", [user.id, ...peers]).gte("planned_date", today).order("planned_date", { ascending: true }).limit(16);
     const rows = ((plans ?? []) as unknown as (PlanRow & { user_id: string })[]).filter((p) => p.recipe_id)
@@ -88,7 +88,10 @@ export async function GET(request: Request) {
       tonight = { title: rec?.title || "Tonight's dinner", image: rec?.image_url ?? null, href: `/recipes/${pick.recipe_id}` };
     } else {
       const up = rows.find((p) => p.planned_date > today);
-      if (up) next = { title: one(up.recipes)?.title || "A recipe", date: up.planned_date, href: `/recipes/${up.recipe_id}` };
+      if (up) {
+        const upRec = one(up.recipes);
+        next = { title: upRec?.title || "A recipe", date: up.planned_date, image: upRec?.image_url ?? null, href: `/recipes/${up.recipe_id}` };
+      }
     }
   }
 
