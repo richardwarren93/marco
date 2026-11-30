@@ -1,17 +1,23 @@
 "use client";
 
-// The Marco dock — the app's unified bottom navigation:
-// Home · Recipes · Discover · + · Plan · Groceries.
-// The active tab wears Marco's sliding lime sticker ("you are here"), and + is
-// a raised tomato button that squashes when pressed. Ink borders and a hard
-// offset shadow, like everything else that's paper in Marco.
+// The Marco dock — symmetric 4-tab + dead-center + navigation:
+// Home · Recipes · (+) · Week · You
+//
+// - Home    (/kitchen)   — Daily Pulse: Tonight, Daily Craving, Duels, Masonry
+// - Recipes (/recipes)   — Unified Library + Explore (Saved | Explore)
+// - +       (Sheet)      — Instant Create bottom sheet (Save URL, Duel, 1-Tap Cook Log)
+// - Week    (/meal-plan) — Unified Plan + Groceries + Weekly Savings ROI
+// - You     (/profile)   — Identity Trophy Shelf (Taste Receipt, Lifetime Savings, Settings)
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { motion } from "motion/react";
 import { SPRING_STICKER, PRESS } from "@/lib/motion";
 import { DISPLAY, INK, LIME, PAPER, TOMATO } from "@/lib/theme";
+
+const QuickCreateSheet = dynamic(() => import("@/components/layout/QuickCreateSheet"), { ssr: false });
 
 const DISP = DISPLAY;
 
@@ -24,7 +30,7 @@ type TabDef = {
 };
 
 const HomeIcon = (c: string) => (
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke={c} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+  <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke={c} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
     <path d="M3.5 11 12 4l8.5 7" />
     <path d="M6 9.6V20h12V9.6" />
     <path d="M10 20v-5.2h4V20" />
@@ -32,7 +38,7 @@ const HomeIcon = (c: string) => (
 );
 
 const RecipesIcon = (c: string) => (
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke={c} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+  <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke={c} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
     <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
     <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
     <path d="M9 7h6" />
@@ -40,15 +46,8 @@ const RecipesIcon = (c: string) => (
   </svg>
 );
 
-const DiscoverIcon = (c: string) => (
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke={c} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-    <circle cx="11" cy="11" r="7" />
-    <path d="m20 20-3.5-3.5" />
-  </svg>
-);
-
-const PlanIcon = (c: string) => (
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke={c} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+const WeekIcon = (c: string) => (
+  <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke={c} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
     <rect x="3" y="4.5" width="18" height="16.5" rx="2.5" />
     <path d="M16 2.5v4" />
     <path d="M8 2.5v4" />
@@ -58,36 +57,35 @@ const PlanIcon = (c: string) => (
   </svg>
 );
 
-const GroceriesIcon = (c: string) => (
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke={c} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-    <path d="M6 8h12l-1.2 11.2a2 2 0 0 1-2 1.8H9.2a2 2 0 0 1-2-1.8L6 8Z" />
-    <path d="M9 8V6a3 3 0 0 1 6 0v2" />
+const YouIcon = (c: string) => (
+  <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke={c} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <circle cx="12" cy="8.5" r="4" />
+    <path d="M4.5 20a7.5 7.5 0 0 1 15 0" />
   </svg>
 );
 
 const LEFT_TABS: TabDef[] = [
   { label: "Home", href: "/kitchen", match: ["/kitchen", "/friends-stack", "/friends", "/crew", "/potluck"], guide: "tab-kitchen", icon: HomeIcon },
-  { label: "Recipes", href: "/recipes", match: ["/recipes", "/collections"], guide: "tab-recipes", icon: RecipesIcon },
-  { label: "Discover", href: "/discover", match: ["/discover"], guide: "tab-discover", icon: DiscoverIcon },
+  { label: "Recipes", href: "/recipes", match: ["/recipes", "/discover", "/collections"], guide: "tab-recipes", icon: RecipesIcon },
 ];
 
 const RIGHT_TABS: TabDef[] = [
-  { label: "Plan", href: "/meal-plan", match: ["/meal-plan"], guide: "tab-mealplan", icon: PlanIcon },
-  { label: "Groceries", href: "/grocery", match: ["/grocery"], guide: "tab-groceries", icon: GroceriesIcon },
+  { label: "Week", href: "/meal-plan", match: ["/meal-plan", "/grocery"], guide: "tab-groceries", icon: WeekIcon },
+  { label: "You", href: "/profile", match: ["/profile"], guide: "tab-profile", icon: YouIcon },
 ];
 
 // Full-screen / modal flows where the dock should not show.
 const HIDE_ON = ["/i-cooked", "/create", "/auth", "/connect", "/onboarding", "/login", "/recipes/new", "/join", "/potluck/", "/duel"];
 
-const ALL_DOCK_ROUTES = ["/kitchen", "/recipes", "/discover", "/meal-plan", "/grocery", "/create"];
+const ALL_DOCK_ROUTES = ["/kitchen", "/recipes", "/meal-plan", "/profile", "/duel"];
 
 export default function MarcoDock() {
   const pathname = usePathname() || "";
   const router = useRouter();
+  const [createOpen, setCreateOpen] = useState(false);
   const hidden = HIDE_ON.some((p) => pathname.startsWith(p));
 
-  // Warm route chunks + RSC payloads for all primary tabs while the browser is
-  // idle so tapping any dock tab feels instant.
+  // Warm route chunks + RSC payloads for all primary tabs while idle
   useEffect(() => {
     if (hidden) return;
     const warm = () => {
@@ -112,81 +110,88 @@ export default function MarcoDock() {
   const isActive = (t: TabDef) => t.match.some((m) => pathname === m || pathname.startsWith(m + "/"));
 
   return (
-    <motion.nav
-      layoutRoot
-      aria-label="Main"
-      style={{
-        position: "fixed",
-        left: 0,
-        right: 0,
-        bottom: 0,
-        paddingBottom: "calc(env(safe-area-inset-bottom,0px) + 10px)",
-        display: "flex",
-        justifyContent: "center",
-        zIndex: 50,
-        pointerEvents: "none",
-      }}
-    >
-      <div
-        className="grid items-end"
+    <>
+      <motion.nav
+        layoutRoot
+        aria-label="Main"
         style={{
-          gridTemplateColumns: "1fr 1fr 1fr auto 1fr 1fr",
-          gap: 2,
-          width: "min(416px, calc(100vw - 16px))",
-          background: PAPER,
-          border: `2.5px solid ${INK}`,
-          borderRadius: 22,
-          padding: "5px 6px 6px",
-          boxShadow: `4px 5px 0 ${INK}`,
-          pointerEvents: "auto",
+          position: "fixed",
+          left: 0,
+          right: 0,
+          bottom: 0,
+          paddingBottom: "calc(env(safe-area-inset-bottom,0px) + 10px)",
+          display: "flex",
+          justifyContent: "center",
+          zIndex: 50,
+          pointerEvents: "none",
         }}
       >
-        {LEFT_TABS.map((t) => (
-          <Tab key={t.href} t={t} active={isActive(t)} />
-        ))}
-
-        <motion.div
-          whileTap={PRESS}
-          transition={SPRING_STICKER}
-          className="flex flex-col items-center"
+        <div
+          className="grid items-end"
           style={{
-            padding: "0 3px",
-            marginTop: -18,
-            marginBottom: 4,
-            justifySelf: "center",
-            alignSelf: "center",
+            gridTemplateColumns: "1fr 1fr auto 1fr 1fr",
+            gap: 4,
+            width: "min(392px, calc(100vw - 20px))",
+            background: PAPER,
+            border: `2.5px solid ${INK}`,
+            borderRadius: 22,
+            padding: "5px 7px 6px",
+            boxShadow: `4px 5px 0 ${INK}`,
+            pointerEvents: "auto",
           }}
         >
-          <Link
-            href="/create"
-            prefetch
+          {LEFT_TABS.map((t) => (
+            <Tab key={t.href} t={t} active={isActive(t)} />
+          ))}
+
+          {/* Dead-center raised tomato + button opening the instant create sheet */}
+          <motion.button
+            type="button"
             data-guide="create"
-            aria-label="Add"
-            className="flex items-center justify-center"
+            aria-label="Create or save"
+            onClick={() => setCreateOpen(true)}
+            whileTap={PRESS}
+            transition={SPRING_STICKER}
+            className="flex flex-col items-center"
             style={{
-              width: 46,
-              height: 46,
-              borderRadius: 99,
-              background: TOMATO,
-              color: PAPER,
-              border: `2.5px solid ${INK}`,
-              boxShadow: `2px 3px 0 ${INK}`,
-              fontFamily: DISP,
-              fontWeight: 700,
-              fontSize: 26,
-              lineHeight: 1,
-              textDecoration: "none",
+              background: "none",
+              border: "none",
+              padding: "0 4px",
+              marginTop: -20,
+              marginBottom: 4,
+              justifySelf: "center",
+              alignSelf: "center",
             }}
           >
-            <span aria-hidden>+</span>
-          </Link>
-        </motion.div>
+            <span
+              className="flex items-center justify-center"
+              style={{
+                width: 48,
+                height: 48,
+                borderRadius: 99,
+                background: TOMATO,
+                color: PAPER,
+                border: `2.5px solid ${INK}`,
+                boxShadow: `2.5px 3.5px 0 ${INK}`,
+                fontFamily: DISP,
+                fontWeight: 700,
+                fontSize: 27,
+                lineHeight: 1,
+              }}
+              aria-hidden
+            >
+              +
+            </span>
+          </motion.button>
 
-        {RIGHT_TABS.map((t) => (
-          <Tab key={t.href} t={t} active={isActive(t)} />
-        ))}
-      </div>
-    </motion.nav>
+          {RIGHT_TABS.map((t) => (
+            <Tab key={t.href} t={t} active={isActive(t)} />
+          ))}
+        </div>
+      </motion.nav>
+
+      {createOpen && <QuickCreateSheet onClose={() => setCreateOpen(false)} />}
+    </>
   );
 }
 
@@ -208,8 +213,8 @@ function Tab({ t, active }: { t: TabDef; active: boolean }) {
         style={{
           minWidth: 0,
           minHeight: 46,
-          padding: "5px 2px 4px",
-          borderRadius: 13,
+          padding: "5px 4px 4px",
+          borderRadius: 14,
           textDecoration: "none",
         }}
       >
@@ -223,7 +228,7 @@ function Tab({ t, active }: { t: TabDef; active: boolean }) {
               inset: 0,
               background: LIME,
               border: `2px solid ${INK}`,
-              borderRadius: 13,
+              borderRadius: 14,
               boxShadow: `2px 2px 0 ${INK}`,
               rotate: -2,
             }}
@@ -235,7 +240,7 @@ function Tab({ t, active }: { t: TabDef; active: boolean }) {
             style={{
               fontFamily: DISP,
               fontWeight: 700,
-              fontSize: 10,
+              fontSize: 10.5,
               letterSpacing: "-0.01em",
               color: INK,
               marginTop: 2,

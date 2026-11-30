@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import Image from "next/image";
 import useSWR from "swr";
@@ -11,7 +12,15 @@ import type { TomatoHealthState } from "@/lib/gamification";
 import PageHeader from "@/components/layout/PageHeader";
 import { TastePreviewCard, BadgesPreviewCard } from "@/components/profile/PreviewCards";
 import KitchenSurface from "@/components/layout/KitchenSurface";
-import { BUTTER, DISPLAY, HAND, INK, INK_MUTED, LIME, PAPER, TOMATO } from "@/lib/theme";
+import { BUTTER, DISPLAY, HAND, INK, INK_MUTED, LIME, MONO, PAPER, TOMATO } from "@/lib/theme";
+
+const KitchenReceiptSheet = dynamic(() => import("@/components/kitchen/KitchenReceiptSheet"), { ssr: false });
+
+interface ReceiptSummary {
+  persona: { title: string; emoji: string };
+  aiRead: string;
+  stats: { perCookSaved: number; projectedAnnual: number; cooksThisWeek: number; weeklyTarget: number };
+}
 
 /* Profile hub — identity + living stats up top, features as visual tiles
    (Taste DNA, Badges, Tomatoes, Household), the weekly recap, and the one-time
@@ -64,6 +73,8 @@ export default function ProfilePage() {
   const { data: badges } = useSWR<BadgesTile>("/api/badges", apiFetcher, { revalidateOnFocus: false });
   const { data: tomatoes } = useSWR<TomatoTile>("/api/tomatoes", apiFetcher, { revalidateOnFocus: false });
   const { data: householdData } = useSWR<HouseholdTile>("/api/household", apiFetcher, { revalidateOnFocus: false });
+  const { data: receipt } = useSWR<ReceiptSummary>("/api/kitchen-receipt", apiFetcher, { revalidateOnFocus: false, dedupingInterval: 60000 });
+  const [receiptOpen, setReceiptOpen] = useState(false);
 
   // Guest detection — the hub only shows a slim banner; the upgrade flow lives
   // on /profile/account.
@@ -198,7 +209,7 @@ export default function ProfilePage() {
   return (
     <KitchenSurface>
       <div className="max-w-lg mx-auto">
-      <PageHeader title="Profile" bell balance />
+      <PageHeader title="You" bell balance />
 
       {/* ── Guest banner — slim; the upgrade flow lives on the Account page ── */}
       {isGuest && (
@@ -301,6 +312,90 @@ export default function ProfilePage() {
         )}
       </div>
 
+      {/* ── Identity Trophy Card: Cooking Aura + Annual Savings Pace ── */}
+      {receipt && (
+        <div
+          className="mx-4 mt-3 overflow-hidden"
+          style={{
+            background: "linear-gradient(155deg, #211B16 0%, #15120F 65%, #1E1611 100%)",
+            color: PAPER,
+            border: `2.5px solid ${INK}`,
+            borderRadius: 20,
+            padding: "14px 15px",
+            boxShadow: `4px 5px 0 rgba(23,20,16,0.28)`,
+          }}
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0 flex-1">
+              <div style={{ fontFamily: MONO, fontSize: 9.5, letterSpacing: "0.14em", color: BUTTER, fontWeight: 700 }}>
+                YOUR COOKING AURA
+              </div>
+              <div className="mt-1 flex items-center gap-1.5">
+                <span style={{ fontSize: 19 }}>{receipt.persona.emoji}</span>
+                <span className="truncate" style={{ fontFamily: DISPLAY, fontWeight: 700, fontSize: 18, color: LIME }}>
+                  {receipt.persona.title}
+                </span>
+              </div>
+            </div>
+            <span
+              className="flex-shrink-0"
+              style={{
+                background: LIME,
+                color: INK,
+                fontFamily: MONO,
+                fontSize: 10.5,
+                fontWeight: 700,
+                padding: "3px 8px",
+                borderRadius: 99,
+                border: `1.5px solid ${INK}`,
+              }}
+            >
+              ~${receipt.stats.projectedAnnual.toLocaleString()}/yr
+            </span>
+          </div>
+          <p className="mt-2 text-[12.5px] leading-snug" style={{ color: "rgba(251,247,238,0.82)" }}>
+            &ldquo;{receipt.aiRead}&rdquo;
+          </p>
+          <div className="mt-3 flex gap-2">
+            <button
+              type="button"
+              onClick={() => setReceiptOpen(true)}
+              className="flex-1 active:scale-95 transition-transform"
+              style={{
+                minHeight: 38,
+                background: PAPER,
+                color: INK,
+                fontFamily: DISPLAY,
+                fontWeight: 700,
+                fontSize: 13.5,
+                border: `2px solid ${INK}`,
+                borderRadius: 12,
+              }}
+            >
+              🧾 Full Taste Receipt
+            </button>
+            <Link
+              href="/duel"
+              className="flex items-center justify-center active:scale-95 transition-transform"
+              style={{
+                minHeight: 38,
+                padding: "0 13px",
+                background: TOMATO,
+                color: PAPER,
+                fontFamily: DISPLAY,
+                fontWeight: 700,
+                fontSize: 13.5,
+                border: `2px solid ${INK}`,
+                borderRadius: 12,
+                textDecoration: "none",
+              }}
+            >
+              ⚡ Duel
+            </Link>
+          </div>
+        </div>
+      )}
+
       {/* ── Stats — single card, horizontal divisions ── */}
       <div className="mx-4 mt-3 overflow-hidden" style={TILE_STYLE}>
         <div className="grid grid-cols-4">
@@ -401,6 +496,7 @@ export default function ProfilePage() {
           </Link>
         ))}
       </div>
+      {receiptOpen && <KitchenReceiptSheet onClose={() => setReceiptOpen(false)} />}
       </div>
     </KitchenSurface>
   );

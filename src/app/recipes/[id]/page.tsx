@@ -324,6 +324,8 @@ export default function RecipeDetailPage() {
   const [showNotesSheet, setShowNotesSheet] = useState(false);
   const [ingredientsExpanded, setIngredientsExpanded] = useState(false);
   const [lineageOpen, setLineageOpen] = useState(false);
+  const [quickCooking, setQuickCooking] = useState(false);
+  const [quickCookedToday, setQuickCookedToday] = useState(false);
   const cameraFileRef = useRef<HTMLInputElement>(null);
   const router = useRouter();
   const supabase = createClient();
@@ -877,29 +879,95 @@ export default function RecipeDetailPage() {
 
         {/* ── 3. Actions (owner) ─────────────────────────────────────── */}
         {!isPublicView && (
-          <div className="grid grid-cols-2 gap-3 mb-4">
-            <button
-              onClick={() => setShowAddMealSheet(true)}
-              className="flex items-center gap-2.5 px-3.5 py-3 rounded-2xl text-left active:scale-[0.98] transition-transform"
-              style={{ background: TOMATO, color: PAPER, border: `2.5px solid ${INK}`, borderRadius: 14, boxShadow: `3px 3px 0 ${INK}` }}
-            >
-              <svg className="w-6 h-6 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}><rect x="3" y="4" width="18" height="17" rx="2" /><path strokeLinecap="round" strokeLinejoin="round" d="M3 9h18M8 2v4M16 2v4M9 14l2 2 4-4" /></svg>
-              <span className="min-w-0">
-                <span className="block text-[14px] font-bold leading-tight">Add to Meal Plan</span>
-                <span className="block text-[11px] opacity-90 leading-tight mt-0.5">Plan this recipe</span>
-              </span>
-            </button>
-            <button
-              onClick={() => setShowMarcoChat(true)}
-              className="flex items-center gap-2.5 px-3.5 py-3 rounded-2xl text-left active:scale-[0.98] transition-transform"
-              style={{ background: PAPER, border: `2.5px solid ${INK}`, borderRadius: 14, boxShadow: `3px 3px 0 ${INK}` }}
-            >
-              <svg className="w-6 h-6 flex-shrink-0" style={{ color: TOMATO }} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.7}><path strokeLinecap="round" strokeLinejoin="round" d="M7 21h10M9 21v-3m6 3v-3M6 18h12a4 4 0 00.5-7.97 6 6 0 00-11.9-.5A3.5 3.5 0 006 18z" /></svg>
-              <span className="min-w-0">
-                <span className="block text-[14px] font-bold leading-tight" style={{ color: INK }}>Start cooking</span>
-                <span className="block text-[11px] leading-tight mt-0.5" style={{ color: INK_SOFT }}>One step at a time</span>
-              </span>
-            </button>
+          <div className="mb-4 space-y-2.5">
+            <div className="grid grid-cols-2 gap-3">
+              <button
+                onClick={() => setShowAddMealSheet(true)}
+                className="flex items-center gap-2.5 px-3.5 py-3 rounded-2xl text-left active:scale-[0.98] transition-transform"
+                style={{ background: TOMATO, color: PAPER, border: `2.5px solid ${INK}`, borderRadius: 14, boxShadow: `3px 3px 0 ${INK}` }}
+              >
+                <svg className="w-6 h-6 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}><rect x="3" y="4" width="18" height="17" rx="2" /><path strokeLinecap="round" strokeLinejoin="round" d="M3 9h18M8 2v4M16 2v4M9 14l2 2 4-4" /></svg>
+                <span className="min-w-0">
+                  <span className="block text-[14px] font-bold leading-tight">Add to Week</span>
+                  <span className="block text-[11px] opacity-90 leading-tight mt-0.5">Plan &amp; auto-shop</span>
+                </span>
+              </button>
+              <button
+                onClick={() => setShowMarcoChat(true)}
+                className="flex items-center gap-2.5 px-3.5 py-3 rounded-2xl text-left active:scale-[0.98] transition-transform"
+                style={{ background: PAPER, border: `2.5px solid ${INK}`, borderRadius: 14, boxShadow: `3px 3px 0 ${INK}` }}
+              >
+                <svg className="w-6 h-6 flex-shrink-0" style={{ color: TOMATO }} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.7}><path strokeLinecap="round" strokeLinejoin="round" d="M7 21h10M9 21v-3m6 3v-3M6 18h12a4 4 0 00.5-7.97 6 6 0 00-11.9-.5A3.5 3.5 0 006 18z" /></svg>
+                <span className="min-w-0">
+                  <span className="block text-[14px] font-bold leading-tight" style={{ color: INK }}>Start cooking</span>
+                  <span className="block text-[11px] leading-tight mt-0.5" style={{ color: INK_SOFT }}>Step-by-step mode</span>
+                </span>
+              </button>
+            </div>
+
+            {/* Zero-photo 1-tap Cook Log + Duel shortcut */}
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                disabled={quickCooking || quickCookedToday}
+                onClick={async () => {
+                  if (quickCooking || quickCookedToday) return;
+                  setQuickCooking(true);
+                  try {
+                    const res = await fetch("/api/cooking-log", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ recipe_id: recipe.id }),
+                    });
+                    const data = await res.json().catch(() => ({}));
+                    if (res.ok) {
+                      setQuickCookedToday(true);
+                      void swrMutate((k: unknown) => typeof k === "string" && (k.startsWith("/api/kitchen") || k === "/api/cooking-goal"));
+                      showToast(
+                        data.alreadyConfirmed
+                          ? "🍳 Already logged today!"
+                          : `🎉 Logged! Saved ~$24 vs takeout`,
+                        { variant: "success" }
+                      );
+                    }
+                  } finally {
+                    setQuickCooking(false);
+                  }
+                }}
+                className="flex items-center justify-center gap-1.5 py-2.5 px-3 active:scale-95 transition-transform"
+                style={{
+                  background: quickCookedToday ? LIME : BUTTER,
+                  color: INK,
+                  fontFamily: DISPLAY,
+                  fontWeight: 700,
+                  fontSize: 13.5,
+                  border: `2px solid ${INK}`,
+                  borderRadius: 13,
+                  boxShadow: `2px 2.5px 0 ${INK}`,
+                }}
+              >
+                <span>{quickCookedToday ? "✓" : "🍳"}</span>
+                <span>{quickCookedToday ? "Cooked (+$24)" : quickCooking ? "Logging…" : "I cooked it (+$24)"}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => router.push("/duel")}
+                className="flex items-center justify-center gap-1.5 py-2.5 px-3 active:scale-95 transition-transform"
+                style={{
+                  background: PAPER,
+                  color: INK,
+                  fontFamily: DISPLAY,
+                  fontWeight: 700,
+                  fontSize: 13.5,
+                  border: `2px solid ${INK}`,
+                  borderRadius: 13,
+                  boxShadow: `2px 2.5px 0 ${INK}`,
+                }}
+              >
+                <span>⚡</span>
+                <span>Duel a friend</span>
+              </button>
+            </div>
           </div>
         )}
 
