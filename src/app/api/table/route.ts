@@ -11,7 +11,12 @@ export async function GET(request: Request) {
   if (memberships.error) return NextResponse.json({ error: "Your tables could not be loaded." }, { status: 503 });
   const ids = (memberships.data ?? []).map(m => m.crew_id);
   if (selected && !ids.includes(selected)) return NextResponse.json({ error: "Table not found." }, { status: 404 });
-  const cooksQuery = sb.from("cooks").select("*").order("created_at", { ascending: false }).limit(30);
+  const cooksQuery = sb
+    .from("cooks")
+    .select("*")
+    .not("card_treatment", "like", "room_%")
+    .order("created_at", { ascending: false })
+    .limit(30);
   const [profile, crews, members, cooks, saves, potlucks] = await Promise.all([
     sb.from("user_profiles").select("display_name").eq("user_id", user.id).maybeSingle(),
     ids.length ? sb.from("crews").select("*").in("id", ids).order("created_at") : Promise.resolve({ data: [], error: null }),
@@ -21,7 +26,7 @@ export async function GET(request: Request) {
     // Enough of this table's potlucks for the Table card to say what is on,
     // when it is due and who has brought something. Riding along here keeps
     // Table at one request; /potluck fetches the full spread itself.
-    ids.length ? sb.from("potlucks").select("id,crew_id,theme,emoji,deadline,status,submissions:potluck_submissions(id,user_id)").in("crew_id", selected ? [selected] : ids).order("created_at", { ascending: false }).limit(10) : Promise.resolve({ data: [], error: null }),
+    ids.length ? sb.from("potlucks").select("id,crew_id,theme,emoji,deadline,status,submissions:potluck_submissions(id,user_id)").in("crew_id", selected ? [selected] : ids).neq("status", "room_meta").order("created_at", { ascending: false }).limit(10) : Promise.resolve({ data: [], error: null }),
   ]);
   if ([profile, crews, members, cooks, saves, potlucks].some(r => r.error)) return NextResponse.json({ error: "Your table could not be loaded. Please retry." }, { status: 503 });
   const name = profile.data?.display_name || user.email?.split("@")[0] || "You";

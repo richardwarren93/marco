@@ -360,8 +360,8 @@ export default function QuickCreateSheet({ onClose }: { onClose: () => void }) {
               color: INK,
             }}
           >
-            <span aria-hidden>🍲</span>
-            <span>Start a Potluck</span>
+            <span aria-hidden>💬</span>
+            <span>Cooking Rooms</span>
           </button>
         </div>
       </motion.div>

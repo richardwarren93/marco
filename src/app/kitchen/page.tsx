@@ -8,7 +8,6 @@
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useEffect, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
 import { motion } from "motion/react";
 import useSWR from "swr";
 import { SPRING_STICKER } from "@/lib/motion";
@@ -17,12 +16,11 @@ import PageHeader from "@/components/layout/PageHeader";
 import TodaySpotlight, { type SpotlightItem } from "@/components/kitchen/TodaySpotlight";
 import RecipeMasonryCard, { type MasonryRecipeItem } from "@/components/kitchen/RecipeMasonryCard";
 import DailyCravingCard from "@/components/kitchen/DailyCravingCard";
-import type { LobbyPotluck } from "@/components/social/TableLobby";
 import { useDiscoverSave } from "@/components/recipes/discover/useDiscoverSave";
 import type { Cook, Crew, TableMember } from "@/lib/social";
 import { BUTTER, DISPLAY, HAND, INK, INK_SOFT, LIME, PAPER, SURFACE, TOMATO } from "@/lib/theme";
 
-const TableLobby = dynamic(() => import("@/components/social/TableLobby"), { ssr: false });
+const RoomsBrowser = dynamic(() => import("@/components/rooms/RoomsBrowser"), { ssr: false });
 const KitchenReceiptSheet = dynamic(() => import("@/components/kitchen/KitchenReceiptSheet"), { ssr: false });
 const TasteTwinsSection = dynamic(() => import("@/components/kitchen/TasteTwinsSection"), { ssr: false });
 
@@ -80,8 +78,6 @@ interface TableResponse {
   me?: TableMember;
   tables?: { crew: Crew; members: TableMember[] }[];
   cooks?: Cook[];
-  potlucks?: LobbyPotluck[];
-  coCooks?: Record<string, string>;
 }
 interface FriendsActivityResponse {
   recipes?: {
@@ -99,7 +95,7 @@ interface FriendsActivityResponse {
   }[];
 }
 
-type HomeTab = "home" | "friends" | "tables";
+type HomeTab = "home" | "friends" | "rooms";
 type HomeFilter = "all" | "mine" | "trending";
 
 const fetcher = async (url: string) => {
@@ -204,7 +200,6 @@ const CURATED_FALLBACK: MasonryRecipeItem[] = [
 ];
 
 export default function KitchenHub() {
-  const router = useRouter();
   const guideActive = useGuideActive();
   const [tab, setTab] = useState<HomeTab>("home");
   const [homeFilter, setHomeFilter] = useState<HomeFilter>("all");
@@ -236,9 +231,9 @@ export default function KitchenHub() {
     revalidateOnFocus: false,
     dedupingInterval: 60000,
   });
-  // Only fetch /api/table once the user switches to Friends or Tables (never needed on Home).
+  // Only fetch /api/table once the user switches to Friends (Rooms fetches /api/rooms itself).
   const { data: tableData } = useSWR<TableResponse>(
-    tab === "friends" || tab === "tables" ? "/api/table" : null,
+    tab === "friends" ? "/api/table" : null,
     fetcher,
     {
       revalidateOnFocus: false,
@@ -549,7 +544,7 @@ export default function KitchenHub() {
             [
               { id: "home", label: "home", hasMenu: true },
               { id: "friends", label: "friends", hasMenu: false },
-              { id: "tables", label: "tables", hasMenu: false },
+              { id: "rooms", label: "rooms", hasMenu: false },
             ] as const
           ).map((t) => {
             const active = tab === t.id;
@@ -656,17 +651,9 @@ export default function KitchenHub() {
         )}
 
         {/* ── 3. Main Tab Content ────────────────────────────────────────── */}
-        {tab === "tables" ? (
-          <div style={{ marginTop: 6 }}>
-            <TableLobby
-              tables={tableData?.tables ?? []}
-              potlucks={tableData?.potlucks ?? []}
-              coCooks={tableData?.coCooks ?? {}}
-              myId={tableData?.me?.id ?? null}
-              selected=""
-              onSelect={() => router.push("/friends-stack")}
-              onNew={() => router.push("/crew")}
-            />
+        {tab === "rooms" ? (
+          <div style={{ marginTop: 4 }}>
+            <RoomsBrowser embedded />
           </div>
         ) : (
           <div style={{ marginTop: 16 }}>
