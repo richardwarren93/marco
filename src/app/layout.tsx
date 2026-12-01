@@ -81,16 +81,43 @@ export default function RootLayout({
           document.addEventListener('gesturestart', function(e) { if (!location.pathname.startsWith('/connect')) e.preventDefault(); }, { passive: false });
           document.addEventListener('gesturechange', function(e) { if (!location.pathname.startsWith('/connect')) e.preventDefault(); }, { passive: false });
           document.addEventListener('touchmove', function(e) { if (!location.pathname.startsWith('/connect') && e.touches.length > 1) e.preventDefault(); }, { passive: false });
-          // When iOS keyboard opens it scrolls the visual viewport offset — lock it back to 0.
-          // Only trigger when keyboard is actually open (viewport height < 75% of screen)
-          // to avoid firing on normal navigation (which caused nav bar jump).
-          if (window.visualViewport) {
-            window.visualViewport.addEventListener('scroll', function() {
-              if (window.visualViewport.height < window.screen.height * 0.75) {
-                window.scrollTo(0, 0);
+          // Never call window.scrollTo() inside visualViewport 'scroll' while the
+          // keyboard is open — on iOS 18 WKWebView/Safari that fights WebKit's
+          // caret positioning and makes the whole screen drift/jump while typing.
+          // Instead, ONLY reset residual iOS viewport offset after the keyboard
+          // actually closes and focus leaves text inputs.
+          (function() {
+            var isTextEl = function(el) {
+              if (!el) return false;
+              var tag = el.tagName;
+              return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable;
+            };
+            var resetIfDismissed = function() {
+              if (isTextEl(document.activeElement)) return;
+              var vv = window.visualViewport;
+              if (vv && vv.height < window.innerHeight * 0.85) return;
+              if (window.scrollX !== 0 || window.scrollY !== 0 || (vv && (vv.offsetTop !== 0 || vv.offsetLeft !== 0))) {
+                window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
               }
+            };
+            var dismissTimer = null;
+            document.addEventListener('focusout', function(e) {
+              if (!isTextEl(e.target)) return;
+              clearTimeout(dismissTimer);
+              dismissTimer = setTimeout(resetIfDismissed, 120);
             });
-          }
+            if (window.visualViewport) {
+              var kbOpen = false;
+              window.visualViewport.addEventListener('resize', function() {
+                var nowOpen = window.visualViewport.height < window.innerHeight * 0.82;
+                if (kbOpen && !nowOpen) {
+                  clearTimeout(dismissTimer);
+                  dismissTimer = setTimeout(resetIfDismissed, 80);
+                }
+                kbOpen = nowOpen;
+              });
+            }
+          })();
           // Flag the document when running inside the Capacitor native shell so
           // CSS can pick up safe-area insets (display-mode: standalone doesn't
           // match in Capacitor WebView — see globals.css :root rule).
