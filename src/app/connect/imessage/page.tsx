@@ -71,7 +71,7 @@ export default function IMessageConnection() {
             <div aria-hidden style={{ position: "absolute", top: -9, left: "50%", marginLeft: -36, width: 72, height: 20, background: BUTTER, transform: "rotate(-4deg)", border: `1px solid ${INK}` }} />
             <p style={{ fontFamily: "system-ui, sans-serif", fontSize: 14.5, color: INK, lineHeight: 1.45 }}>Send this to Marco in a <b>direct message</b> within 10 minutes. Keep it private.</p>
             {marcoNumber && (
-              <a href={`sms:${marcoNumber}&body=${encodeURIComponent(`link ${code}`)}`} className="inline-block active:scale-[0.98] transition-transform" style={{ ...primaryBtn, marginTop: 14 }}>Send to Marco ➜</a>
+              <a href={`sms:${marcoNumber}?&body=${encodeURIComponent(`link ${code}`)}`} className="inline-block active:scale-[0.98] transition-transform" style={{ ...primaryBtn, marginTop: 14 }}>Send to Marco ➜</a>
             )}
             <p style={{ fontFamily: HAND, fontSize: 15, color: INK, opacity: 0.7, marginTop: 12 }}>{marcoNumber ? "…or copy this and text it:" : "Copy this and text it to Marco:"}</p>
             <code className="block break-all select-all" style={{ fontFamily: MONO, fontSize: 14, color: INK, background: "#fff", border: `2px dashed ${INK}`, borderRadius: 10, padding: "10px 12px", marginTop: 6 }}>link {code}</code>

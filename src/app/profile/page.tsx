@@ -75,6 +75,7 @@ export default function ProfilePage() {
   const { data: tomatoes } = useSWR<TomatoTile>("/api/tomatoes", apiFetcher, { revalidateOnFocus: false });
   const { data: householdData } = useSWR<HouseholdTile>("/api/household", apiFetcher, { revalidateOnFocus: false });
   const { data: receipt } = useSWR<ReceiptSummary>("/api/kitchen-receipt", apiFetcher, { revalidateOnFocus: false, dedupingInterval: 60000 });
+  const { data: imsg } = useSWR<{ linked?: boolean }>("/api/imessage/link", apiFetcher, { revalidateOnFocus: false });
   const [receiptOpen, setReceiptOpen] = useState(false);
   const [bugSheetOpen, setBugSheetOpen] = useState(false);
 
@@ -481,7 +482,7 @@ export default function ProfilePage() {
           { href: "/profile/history", icon: "📖", label: "Cooking history", hint: undefined as string | undefined },
           { href: "/profile/household", icon: "🏠", label: "Household", hint: household?.name as string | undefined },
           { href: "/profile/preferences", icon: "🥗", label: "Food preferences", hint: undefined as string | undefined },
-          { href: "/profile/text", icon: "💬", label: "Text Marco", hint: verifiedPhone ? "Linked" : undefined },
+          { href: "/profile/text", icon: "💬", label: "Text Marco", hint: imsg?.linked || verifiedPhone ? "Linked" : undefined },
           { href: "/profile/notifications", icon: "🔔", label: "Notifications", hint: undefined },
           { href: "/profile/account", icon: "👤", label: "Account", hint: isGuest ? "Guest — add an email" : undefined },
         ].map((row, i, arr) => (
