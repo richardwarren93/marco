@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { detectPlatform } from "@/lib/scraper";
 
 export async function PUT(request: Request) {
   const supabase = await createClient();
@@ -18,6 +19,20 @@ export async function PUT(request: Request) {
       return NextResponse.json({ error: "Recipe id is required" }, { status: 400 });
     }
 
+    const sourceUpdate =
+      body.source_url !== undefined
+        ? (() => {
+            const trimmed =
+              typeof body.source_url === "string" ? body.source_url.trim() : "";
+            return {
+              source_url: trimmed || null,
+              source_platform: trimmed
+                ? detectPlatform(trimmed)
+                : null,
+            };
+          })()
+        : {};
+
     const { error, data } = await supabase
       .from("recipes")
       .update({
@@ -32,6 +47,7 @@ export async function PUT(request: Request) {
         meal_type: body.meal_type || "dinner",
         notes: body.notes || null,
         image_url: body.image_url || null,
+        ...sourceUpdate,
         ...(body.calories !== undefined && { calories: body.calories || null }),
         ...(body.protein_g !== undefined && { protein_g: body.protein_g || null }),
         ...(body.carbs_g !== undefined && { carbs_g: body.carbs_g || null }),

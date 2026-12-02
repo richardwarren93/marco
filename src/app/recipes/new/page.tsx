@@ -19,6 +19,8 @@ interface ExtractedRecipe {
   cook_time_minutes?: number | null;
   tags?: string[];
   meal_type?: "breakfast" | "lunch" | "dinner" | "snack";
+  source_url?: string | null;
+  source_platform?: "instagram" | "tiktok" | "youtube" | "other" | null;
   image_url?: string | null;
 }
 
@@ -177,7 +179,7 @@ function NewRecipeInner() {
   }
 
   return (
-    <div className="max-w-4xl mx-auto px-4 pb-6" style={SAFE_TOP}>
+    <div className="max-w-4xl mx-auto px-4 pb-6 overflow-x-clip" style={SAFE_TOP}>
       {extractedRecipe ? (
         <RecipeForm
           recipe={{
@@ -192,8 +194,8 @@ function NewRecipeInner() {
             cook_time_minutes: extractedRecipe.cook_time_minutes || null,
             tags: extractedRecipe.tags || [],
             meal_type: extractedRecipe.meal_type || "dinner",
-            source_url: null,
-            source_platform: null,
+            source_url: extractedRecipe.source_url || null,
+            source_platform: extractedRecipe.source_platform || null,
             image_url: extractedRecipe.image_url || null,
             notes: null,
             created_at: "",

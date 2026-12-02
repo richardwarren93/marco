@@ -4,6 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { rehostIfExpiring, isExpiringCdn } from "@/lib/image-rehost";
 import { findExistingRecipeByFingerprint } from "@/lib/recipes/dedup";
 import { getUserTier, checkRecipeSaveAllowed } from "@/lib/entitlements-server";
+import { detectPlatform } from "@/lib/scraper";
 
 export async function POST(request: Request) {
   const supabase = await createClient();
@@ -58,8 +59,10 @@ export async function POST(request: Request) {
       cook_time_minutes: body.cook_time_minutes || null,
       tags: body.tags || [],
       meal_type: body.meal_type || "dinner",
-      source_url: body.source_url || null,
-      source_platform: body.source_platform || null,
+      source_url: body.source_url?.trim() || null,
+      source_platform:
+        body.source_platform ||
+        (body.source_url?.trim() ? detectPlatform(body.source_url.trim()) : null),
       image_url: originalImageUrl,
       notes: body.notes || null,
       calories: body.calories || null,

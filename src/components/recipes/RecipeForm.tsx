@@ -11,6 +11,7 @@ import { scrollIntoViewAboveKeyboard } from "@/lib/keyboard-scroll";
 import { MealTypeIcon } from "@/components/icons/MealIcons";
 import { ClockIcon, CookingPotIcon, ProfileIcon } from "@/components/icons/HandDrawnIcons";
 import ExtractBackButton from "@/components/recipes/ExtractBackButton";
+import { getSourceDisplayLabel } from "@/lib/social-embed";
 import { CREAM_WARM, DISPLAY, INK, INK_MUTED, PAPER, TOMATO, TOMATO_DARK } from "@/lib/theme";
 
 type Step = "url" | "extracting" | "preview" | "editing" | "saving";
@@ -118,7 +119,7 @@ export default function RecipeForm({
           .map((t) => t.trim())
           .filter(Boolean),
         meal_type: mealType,
-        source_url: sourceUrl || null,
+        source_url: sourceUrl.trim() || null,
         source_platform: sourcePlatform || null,
         image_url: imageUrl || null,
         notes: notes || null,
@@ -201,7 +202,7 @@ export default function RecipeForm({
 
   // ─── Render ─────────────────────────────────────────────────────────────────
   return (
-    <div className="max-w-2xl mx-auto">
+    <div className="max-w-2xl mx-auto w-full min-w-0 overflow-x-clip">
       {/* ── Step: URL Input ──────────────────────────────────────────────── */}
       {step === "url" && (
         <form onSubmit={handleExtract} className="space-y-5 animate-slide-up">
@@ -435,6 +436,24 @@ export default function RecipeForm({
                 )}
               </div>
 
+              {/* Source link preview */}
+              {sourceUrl && (
+                <a
+                  href={sourceUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold hover:underline max-w-full"
+                  style={{ color: TOMATO }}
+                >
+                  <span className="truncate">
+                    From {getSourceDisplayLabel(sourceUrl, sourcePlatform)}
+                  </span>
+                  <svg className="w-3 h-3 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 6H5.25A2.25 2.25 0 003 8.25v10.5A2.25 2.25 0 005.25 21h10.5A2.25 2.25 0 0018 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25" />
+                  </svg>
+                </a>
+              )}
+
               {/* Tags */}
               {tags && (
                 <div className="flex flex-wrap gap-1.5 pt-1">
@@ -499,7 +518,7 @@ export default function RecipeForm({
           )}
 
           {/* Compact image + title header */}
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 min-w-0">
             {imageUrl && (
               <div className="w-14 h-14 overflow-hidden flex-shrink-0 relative" style={{ background: CREAM_WARM, borderRadius: 12, border: `2px solid ${INK}` }}>
                 <Image src={imageUrl} alt={title} fill className="object-cover" sizes="56px" />
@@ -509,8 +528,8 @@ export default function RecipeForm({
               type="text"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              className="flex-1 bg-transparent outline-none transition-colors"
-            style={{ color: INK, fontFamily: DISPLAY, fontWeight: 700, fontSize: 19, borderBottom: `2px solid ${INK}` }}
+              className="flex-1 min-w-0 w-0 bg-transparent outline-none transition-colors"
+              style={{ color: INK, fontFamily: DISPLAY, fontWeight: 700, fontSize: 19, borderBottom: `2px solid ${INK}` }}
               placeholder="Recipe title"
             />
           </div>
@@ -530,7 +549,7 @@ export default function RecipeForm({
             >
               Meal Type
             </label>
-            <div className="flex gap-1.5">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
               {(["breakfast", "lunch", "dinner", "snack"] as const).map((mt) => {
                 const isActive = mealType === mt;
                 return (
@@ -538,7 +557,7 @@ export default function RecipeForm({
                     key={mt}
                     type="button"
                     onClick={() => setMealType(mt)}
-                    className="flex-1 flex items-center justify-center gap-1.5 py-1.5 text-xs capitalize active:scale-95 transition-transform"
+                    className="min-w-0 flex items-center justify-center gap-1.5 py-1.5 px-2 text-xs capitalize active:scale-95 transition-transform"
                     style={{
                       background: isActive ? TOMATO : PAPER,
                       color: isActive ? PAPER : INK,
@@ -550,8 +569,8 @@ export default function RecipeForm({
                       transform: isActive ? "translate(1px, 1px)" : undefined,
                     }}
                   >
-                    <MealTypeIcon type={mt} className="w-3.5 h-3.5" strokeWidth={1.8} />
-                    {mt}
+                    <MealTypeIcon type={mt} className="w-3.5 h-3.5 shrink-0" strokeWidth={1.8} />
+                    <span className="truncate">{mt}</span>
                   </button>
                 );
               })}
@@ -567,26 +586,26 @@ export default function RecipeForm({
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               rows={2}
-              className="w-full px-3 py-2.5 text-sm outline-none" style={{ background: PAPER, color: INK, border: `2px solid ${INK}`, borderRadius: 10 }}
+              className="w-full min-w-0 px-3 py-2.5 text-sm outline-none" style={{ background: PAPER, color: INK, border: `2px solid ${INK}`, borderRadius: 10 }}
             />
           </div>
 
           {/* Stats */}
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-3 gap-2 sm:gap-3">
             {[
               { label: "Servings", value: servings, setter: setServings },
               { label: "Prep (min)", value: prepTime, setter: setPrepTime },
               { label: "Cook (min)", value: cookTime, setter: setCookTime },
             ].map((field) => (
-              <div key={field.label}>
-                <label className="block text-[10px] uppercase tracking-[0.16em] mb-1.5" style={{ color: INK_MUTED, fontWeight: 700 }}>
+              <div key={field.label} className="min-w-0">
+                <label className="block text-[10px] uppercase tracking-[0.16em] mb-1.5 truncate" style={{ color: INK_MUTED, fontWeight: 700 }}>
                   {field.label}
                 </label>
                 <input
                   type="number"
                   value={field.value}
                   onChange={(e) => field.setter(e.target.value)}
-                  className="w-full px-3 py-2.5 text-sm outline-none" style={{ background: PAPER, color: INK, border: `2px solid ${INK}`, borderRadius: 10 }}
+                  className="w-full min-w-0 px-2.5 sm:px-3 py-2.5 text-sm outline-none" style={{ background: PAPER, color: INK, border: `2px solid ${INK}`, borderRadius: 10 }}
                 />
               </div>
             ))}
@@ -600,30 +619,31 @@ export default function RecipeForm({
           >
             <div className="space-y-2">
               {ingredients.map((ing, i) => (
-                <div key={i} className="flex gap-1.5 items-center">
+                <div key={i} className="flex gap-1.5 items-center w-full min-w-0">
                   <input
                     placeholder="Amt"
                     value={ing.amount}
                     onChange={(e) => updateIngredient(i, "amount", e.target.value)}
-                    className="w-16 px-2 py-2 text-sm outline-none" style={{ background: PAPER, color: INK, border: `2px solid ${INK}`, borderRadius: 9 }}
+                    className="w-14 sm:w-16 shrink-0 min-w-0 px-2 py-2 text-sm outline-none" style={{ background: PAPER, color: INK, border: `2px solid ${INK}`, borderRadius: 9 }}
                   />
                   <input
                     placeholder="Unit"
                     list="unit-options"
                     value={ing.unit}
                     onChange={(e) => updateIngredient(i, "unit", e.target.value)}
-                    className="w-20 px-2 py-2 text-sm outline-none" style={{ background: PAPER, color: INK, border: `2px solid ${INK}`, borderRadius: 9 }}
+                    className="w-[4.25rem] sm:w-20 shrink-0 min-w-0 px-2 py-2 text-sm outline-none" style={{ background: PAPER, color: INK, border: `2px solid ${INK}`, borderRadius: 9 }}
                   />
                   <input
                     placeholder="Ingredient"
                     value={ing.name}
                     onChange={(e) => updateIngredient(i, "name", e.target.value)}
-                    className="flex-1 px-2 py-2 text-sm outline-none" style={{ background: PAPER, color: INK, border: `2px solid ${INK}`, borderRadius: 9 }}
+                    className="flex-1 min-w-0 w-0 px-2 py-2 text-sm outline-none" style={{ background: PAPER, color: INK, border: `2px solid ${INK}`, borderRadius: 9 }}
                   />
                   <button
                     type="button"
                     onClick={() => removeIngredient(i)}
-                    className="w-7 h-7 flex items-center justify-center rounded-full active:scale-90 transition-transform flex-shrink-0" style={{ color: INK_MUTED }}
+                    aria-label="Remove ingredient"
+                    className="w-7 h-7 flex items-center justify-center rounded-full active:scale-90 transition-transform shrink-0" style={{ color: INK_MUTED }}
                   >
                     <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                       <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
@@ -649,20 +669,21 @@ export default function RecipeForm({
           >
             <div className="space-y-2">
               {steps.map((s, i) => (
-                <div key={i} className="flex gap-2 items-start">
-                  <span className="text-xs mt-2.5 w-5 text-right flex-shrink-0" style={{ color: TOMATO, fontFamily: DISPLAY, fontWeight: 700 }}>
+                <div key={i} className="flex gap-2 items-start w-full min-w-0">
+                  <span className="text-xs mt-2.5 w-5 text-right shrink-0" style={{ color: TOMATO, fontFamily: DISPLAY, fontWeight: 700 }}>
                     {i + 1}
                   </span>
                   <textarea
                     value={s}
                     onChange={(e) => updateStep(i, e.target.value)}
                     rows={2}
-                    className="flex-1 px-3 py-2 text-sm outline-none" style={{ background: PAPER, color: INK, border: `2px solid ${INK}`, borderRadius: 9 }}
+                    className="flex-1 min-w-0 w-0 px-3 py-2 text-sm outline-none" style={{ background: PAPER, color: INK, border: `2px solid ${INK}`, borderRadius: 9 }}
                   />
                   <button
                     type="button"
                     onClick={() => removeStep(i)}
-                    className="w-7 h-7 flex items-center justify-center rounded-full active:scale-90 transition-transform flex-shrink-0 mt-1" style={{ color: INK_MUTED }}
+                    aria-label="Remove step"
+                    className="w-7 h-7 flex items-center justify-center rounded-full active:scale-90 transition-transform shrink-0 mt-1" style={{ color: INK_MUTED }}
                   >
                     <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                       <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
@@ -672,6 +693,24 @@ export default function RecipeForm({
               ))}
             </div>
           </EditSection>
+
+          {/* Original URL */}
+          <div>
+            <label className="block text-[10px] uppercase tracking-[0.16em] mb-1.5" style={{ color: INK_MUTED, fontWeight: 700 }}>
+              Original URL
+            </label>
+            <input
+              type="url"
+              value={sourceUrl}
+              onChange={(e) => {
+                setSourceUrl(e.target.value);
+                setSourcePlatform("");
+              }}
+              onFocus={(e) => scrollIntoViewAboveKeyboard(e.target)}
+              placeholder="https://instagram.com/reel/... or recipe link"
+              className="w-full min-w-0 px-3 py-2.5 text-sm outline-none" style={{ background: PAPER, color: INK, border: `2px solid ${INK}`, borderRadius: 10 }}
+            />
+          </div>
 
           {/* Tags */}
           <div>
@@ -684,7 +723,7 @@ export default function RecipeForm({
               onChange={(e) => setTags(e.target.value)}
               onFocus={(e) => scrollIntoViewAboveKeyboard(e.target)}
               placeholder="e.g. vegan, quick, dessert"
-              className="w-full px-3 py-2.5 text-sm outline-none" style={{ background: PAPER, color: INK, border: `2px solid ${INK}`, borderRadius: 10 }}
+              className="w-full min-w-0 px-3 py-2.5 text-sm outline-none" style={{ background: PAPER, color: INK, border: `2px solid ${INK}`, borderRadius: 10 }}
             />
           </div>
 
@@ -699,20 +738,29 @@ export default function RecipeForm({
               onFocus={(e) => scrollIntoViewAboveKeyboard(e.target)}
               rows={2}
               placeholder="Personal notes, tips..."
-              className="w-full px-3 py-2.5 text-sm outline-none" style={{ background: PAPER, color: INK, border: `2px solid ${INK}`, borderRadius: 10 }}
+              className="w-full min-w-0 px-3 py-2.5 text-sm outline-none" style={{ background: PAPER, color: INK, border: `2px solid ${INK}`, borderRadius: 10 }}
             />
           </div>
 
           {/* Actions */}
           <div className="flex gap-3 pt-1 pb-2">
             <button
-              onClick={() => { setError(""); setStep("preview"); }}
+              type="button"
+              onClick={() => {
+                if (isEditing && onCancel) {
+                  onCancel();
+                } else {
+                  setError("");
+                  setStep("preview");
+                }
+              }}
               className="flex-1 py-3 text-sm active:scale-[0.98] transition-transform"
               style={{ background: PAPER, color: INK, fontFamily: DISPLAY, fontWeight: 700, border: `2.5px solid ${INK}`, borderRadius: 12, boxShadow: `3px 3px 0 ${INK}` }}
             >
-              Back
+              {isEditing ? "Cancel" : "Back"}
             </button>
             <button
+              type="button"
               onClick={handleSave}
               disabled={!title}
               className="flex-1 py-3 text-sm active:scale-[0.98] disabled:opacity-40 transition-transform"

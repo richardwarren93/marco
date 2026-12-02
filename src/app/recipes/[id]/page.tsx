@@ -15,6 +15,7 @@ import RecipeRating from "@/components/recipes/RecipeRating";
 import { useToast } from "@/components/ui/Toast";
 import { MealTypeIcon } from "@/components/icons/MealIcons";
 import CookCard from "@/components/social/CookCard";
+import { getSourceDisplayLabel, parseSocialVideoEmbed } from "@/lib/social-embed";
 import { BUTTER, CREAM_WARM, DISPLAY, HAND, INK, INK_MUTED, INK_SOFT, LIME, MUSTARD, PAPER, SURFACE_DOTS, TOMATO, TOMATO_DARK } from "@/lib/theme";
 
 // One entry in a recipe's lineage — a cook posted from it (photo + variation).
@@ -61,6 +62,7 @@ const CookPhotosGallery = dynamic(() => import("@/components/recipes/CookPhotosG
 // Until then the recipe-detail "Cook with marco" button opens CookMode instead.
 const CookMode = dynamic(() => import("@/components/recipes/CookMode"), { ssr: false });
 const SubstitutionSheet = dynamic(() => import("@/components/recipes/SubstitutionSheet"), { ssr: false });
+const SocialVideoModal = dynamic(() => import("@/components/recipes/SocialVideoModal"), { ssr: false });
 
 
 /* ── Standing substitution preferences (Phase 2) ─────────────────────── */
@@ -320,6 +322,7 @@ export default function RecipeDetailPage() {
   const [substituteIngredient, setSubstituteIngredient] = useState<Ingredient | null>(null);
   const [cameraUploading, setCameraUploading] = useState(false);
   const [showStepsModal, setShowStepsModal] = useState(false);
+  const [showVideoModal, setShowVideoModal] = useState(false);
   const [showRatingSheet, setShowRatingSheet] = useState(false);
   const [showNotesSheet, setShowNotesSheet] = useState(false);
   const [ingredientsExpanded, setIngredientsExpanded] = useState(false);
@@ -597,7 +600,7 @@ export default function RecipeDetailPage() {
 
   if (editing) {
     return (
-      <div className="max-w-3xl mx-auto px-4 py-6" style={{ ...SURFACE_DOTS, minHeight: "100vh" }}>
+      <div className="max-w-3xl mx-auto px-4 py-6 overflow-x-clip" style={{ ...SURFACE_DOTS, minHeight: "100vh" }}>
         <RecipeForm
           recipe={recipe}
           onCancel={() => setEditing(false)}
@@ -639,6 +642,8 @@ export default function RecipeDetailPage() {
   }
 
   const hasMacros = !!(recipe.calories || recipe.protein_g || recipe.carbs_g || recipe.fat_g);
+  const sourceEmbed = parseSocialVideoEmbed(recipe.source_url);
+  const sourceLabel = getSourceDisplayLabel(recipe.source_url, recipe.source_platform);
 
   // One ingredient row — preserves standing-sub, dietary-conflict, scaling and
   // unit-conversion behavior. Rendered into the (now 2-column) Ingredients card.
@@ -717,7 +722,7 @@ export default function RecipeDetailPage() {
   }
 
   return (
-    <div className="min-h-screen" style={SURFACE_DOTS}>
+    <div className="min-h-screen overflow-x-clip" style={SURFACE_DOTS}>
       {/* ── 1. Hero Image ──────────────────────────────────────────────── */}
       <div className="relative max-w-3xl mx-auto">
         {recipe.image_url ? (
@@ -868,6 +873,71 @@ export default function RecipeDetailPage() {
             {recipe.servings && totalTime > 0 ? <span style={{ opacity: 0.4 }}>·</span> : null}
             {recipe.servings ? <span>{recipe.servings} servings</span> : null}
           </div>
+
+          {/* Original URL / inline social video controls */}
+          {recipe.source_url && (
+            <div className="flex items-center flex-wrap gap-2 pt-0.5">
+              {sourceEmbed?.isVideo ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setShowVideoModal(true)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[12.5px] font-bold active:scale-95 transition-transform"
+                    style={{
+                      background: INK,
+                      color: PAPER,
+                      fontFamily: DISPLAY,
+                      border: `2px solid ${INK}`,
+                      borderRadius: 99,
+                      boxShadow: `2px 2px 0 ${TOMATO}`,
+                    }}
+                  >
+                    <svg className="w-3.5 h-3.5 flex-shrink-0" viewBox="0 0 24 24" fill="currentColor">
+                      <path d="M8 5v14l11-7z" />
+                    </svg>
+                    Watch {sourceLabel}
+                  </button>
+                  <a
+                    href={recipe.source_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[12px] font-semibold active:scale-95 transition-transform"
+                    style={{
+                      background: PAPER,
+                      color: INK,
+                      border: `2px solid ${INK}`,
+                      borderRadius: 99,
+                      boxShadow: `2px 2px 0 ${INK}`,
+                    }}
+                  >
+                    Original URL
+                    <svg className="w-3 h-3 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 6H5.25A2.25 2.25 0 003 8.25v10.5A2.25 2.25 0 005.25 21h10.5A2.25 2.25 0 0018 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25" />
+                    </svg>
+                  </a>
+                </>
+              ) : (
+                <a
+                  href={recipe.source_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[12.5px] font-semibold active:scale-95 transition-transform max-w-full"
+                  style={{
+                    background: PAPER,
+                    color: INK,
+                    border: `2px solid ${INK}`,
+                    borderRadius: 99,
+                    boxShadow: `2px 2px 0 ${INK}`,
+                  }}
+                >
+                  <span className="truncate">Original recipe · {sourceLabel}</span>
+                  <svg className="w-3.5 h-3.5 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 6H5.25A2.25 2.25 0 003 8.25v10.5A2.25 2.25 0 005.25 21h10.5A2.25 2.25 0 0018 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25" />
+                  </svg>
+                </a>
+              )}
+            </div>
+          )}
 
           {/* Icon tags */}
           {(recipe.tags || []).length > 0 && (
@@ -1164,27 +1234,49 @@ export default function RecipeDetailPage() {
         </details>
         {/* ── Original recipe ──────────────────────────────────── */}
         {recipe.source_url && (
-          <button
-            onClick={() => window.open(recipe.source_url!, "_blank")}
-            className="w-full p-3 mb-4 flex items-center gap-3 text-left active:scale-[0.99] transition-transform"
+          <div
+            className="w-full p-3 mb-4 flex items-center gap-3"
             style={{ background: PAPER, borderRadius: 16, border: `2.5px solid ${INK}`, boxShadow: `4px 5px 0 ${INK}` }}
           >
-            <div className="relative w-14 h-14 rounded-xl overflow-hidden flex-shrink-0" style={{ background: CREAM_WARM }}>
-              {recipe.image_url && <img src={recipe.image_url} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" className="w-full h-full object-cover" />}
-              <span className="absolute inset-0 flex items-center justify-center">
-                <span className="w-7 h-7 rounded-full flex items-center justify-center" style={{ background: PAPER, border: `2px solid ${INK}` }}>
-                  <svg className="w-3.5 h-3.5 ml-0.5" style={{ color: INK }} viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z" /></svg>
+            <button
+              type="button"
+              onClick={() => {
+                if (sourceEmbed?.isVideo) {
+                  setShowVideoModal(true);
+                } else {
+                  window.open(recipe.source_url!, "_blank", "noopener,noreferrer");
+                }
+              }}
+              className="flex-1 min-w-0 flex items-center gap-3 text-left active:scale-[0.99] transition-transform"
+            >
+              <div className="relative w-14 h-14 rounded-xl overflow-hidden flex-shrink-0" style={{ background: CREAM_WARM }}>
+                {recipe.image_url && <img src={recipe.image_url} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" className="w-full h-full object-cover" />}
+                <span className="absolute inset-0 flex items-center justify-center">
+                  <span className="w-7 h-7 rounded-full flex items-center justify-center" style={{ background: PAPER, border: `2px solid ${INK}` }}>
+                    <svg className="w-3.5 h-3.5 ml-0.5" style={{ color: INK }} viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z" /></svg>
+                  </span>
                 </span>
-              </span>
-            </div>
-            <div className="flex-1 min-w-0">
-              <p className="text-[14px] font-bold" style={{ color: INK }}>Original recipe</p>
-              <p className="text-[12px] capitalize" style={{ color: INK_SOFT }}>
-                {recipe.source_platform && recipe.source_platform !== "other" ? recipe.source_platform : "View original"}
-              </p>
-            </div>
-            <svg className="w-5 h-5 flex-shrink-0" style={{ color: INK_SOFT }} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}><path strokeLinecap="round" strokeLinejoin="round" d="M13.5 6H5.25A2.25 2.25 0 003 8.25v10.5A2.25 2.25 0 005.25 21h10.5A2.25 2.25 0 0018 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25" /></svg>
-          </button>
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className="text-[14px] font-bold" style={{ color: INK }}>
+                  {sourceEmbed?.isVideo ? "Watch video tutorial" : "Original recipe"}
+                </p>
+                <p className="text-[12px] truncate" style={{ color: INK_SOFT }}>
+                  {sourceEmbed?.isVideo ? `${sourceLabel} · Plays right here` : sourceLabel}
+                </p>
+              </div>
+            </button>
+            <a
+              href={recipe.source_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Open original URL"
+              className="w-9 h-9 rounded-full flex items-center justify-center flex-shrink-0 active:scale-90 transition-transform"
+              style={{ background: CREAM_WARM, color: INK, border: `2px solid ${INK}` }}
+            >
+              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M13.5 6H5.25A2.25 2.25 0 003 8.25v10.5A2.25 2.25 0 005.25 21h10.5A2.25 2.25 0 0018 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25" /></svg>
+            </a>
+          </div>
         )}
 
         {/* ── Reviews + My Notes ─────────────────────────────────────── */}
@@ -1458,6 +1550,15 @@ export default function RecipeDetailPage() {
             </div>
           </div>
         </>
+      )}
+
+      {/* Inline social video modal (YouTube / TikTok / Instagram) */}
+      {showVideoModal && recipe.source_url && (
+        <SocialVideoModal
+          url={recipe.source_url}
+          title={recipe.title}
+          onClose={() => setShowVideoModal(false)}
+        />
       )}
 
       {/* Cook-photo upload indicator */}

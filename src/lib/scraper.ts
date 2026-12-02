@@ -4,6 +4,7 @@ export interface ScrapeResult {
   content: string;
   image_url: string | null;
   image_urls?: string[]; // All carousel/slideshow images (TikTok photo posts)
+  resolved_url?: string; // Canonical URL after following short links (e.g. tiktok.com/t/...)
 }
 
 export async function scrapeUrl(url: string): Promise<ScrapeResult> {
@@ -280,9 +281,13 @@ async function scrapeTikTok(url: string): Promise<ScrapeResult> {
   let image_url: string | null = null;
   let image_urls: string[] | undefined;
 
-  // Step 1: Resolve short URLs (tiktok.com/t/...) to canonical form
+  // Step 1: Resolve short URLs (tiktok.com/t/..., vm.tiktok.com/..., vt.tiktok.com/...) to canonical form
   let resolvedUrl = url;
-  if (url.includes("tiktok.com/t/")) {
+  if (
+    url.includes("tiktok.com/t/") ||
+    url.includes("vm.tiktok.com/") ||
+    url.includes("vt.tiktok.com/")
+  ) {
     try {
       const headResp = await fetch(url, {
         method: "HEAD",
@@ -382,11 +387,25 @@ async function scrapeTikTok(url: string): Promise<ScrapeResult> {
     }
   }
 
+  let cleanResolvedUrl: string | undefined;
+  if (resolvedUrl !== url) {
+    try {
+      const parsed = new URL(resolvedUrl);
+      cleanResolvedUrl =
+        parsed.pathname.includes("/video/") || parsed.pathname.includes("/photo/")
+          ? `${parsed.origin}${parsed.pathname}`
+          : resolvedUrl;
+    } catch {
+      cleanResolvedUrl = resolvedUrl;
+    }
+  }
+
   return {
     content:
       parts.join("\n\n") || "Could not extract content from TikTok URL",
     image_url,
     image_urls,
+    resolved_url: cleanResolvedUrl,
   };
 }
 

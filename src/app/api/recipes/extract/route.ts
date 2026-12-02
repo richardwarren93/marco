@@ -26,7 +26,13 @@ export async function POST(request: Request) {
     }
 
     // Scrape the URL content
-    const { content: scrapedContent, image_url: scraped_image_url, image_urls } = await scrapeUrl(url);
+    const {
+      content: scrapedContent,
+      image_url: scraped_image_url,
+      image_urls,
+      resolved_url,
+    } = await scrapeUrl(url);
+    const canonicalUrl = resolved_url || url;
 
     console.log("Scraped content preview:", scrapedContent.slice(0, 500));
     console.log("Scraped content length:", scrapedContent.length);
@@ -36,15 +42,15 @@ export async function POST(request: Request) {
     const [recipe, image_url] = await Promise.all([
       image_urls?.length
         ? extractRecipeFromCarousel(image_urls, scrapedContent)
-        : extractRecipe(scrapedContent, url),
+        : extractRecipe(scrapedContent, canonicalUrl),
       rehostImage(scraped_image_url),
     ]);
 
     return NextResponse.json({
       recipe: {
         ...recipe,
-        source_url: url,
-        source_platform: detectPlatform(url),
+        source_url: canonicalUrl,
+        source_platform: detectPlatform(canonicalUrl),
         image_url,
       },
     });
