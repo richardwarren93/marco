@@ -227,7 +227,7 @@ export default function OnboardingTour({
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: -12 }}
             transition={{ duration: 0.2 }}
-            className="flex flex-1 flex-col justify-between"
+            className="flex flex-1 flex-col justify-between sm:justify-center sm:pb-8"
             style={{ paddingTop: 18 }}
           >
             {step === 0 && (

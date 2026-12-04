@@ -4,7 +4,6 @@ import { createClient } from "@/lib/supabase/client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { signInWithApple } from "@/lib/appleAuth";
 import dynamic from "next/dynamic";
 import { INK_SOFT } from "@/lib/theme";
 import {
@@ -16,7 +15,7 @@ import {
 import {
   INK, PAPER, TOMATO, LIME, BUTTER, DISP, HAND, SANS,
   AuthShell, Wordmark, Squiggle, Sticker, Highlight, MascotCard,
-  inkBtn, tomatoBtn, paperBtn, inputStyle,
+  inkBtn, tomatoBtn, inputStyle,
 } from "@/components/auth/AuthChrome";
 
 // The interactive savings & goal tour loads on tap so the initial landing paints fast.
@@ -90,15 +89,6 @@ export default function SignupPage() {
     else { setSuccess(true); setLoading(false); }
   }
 
-  // Native Sign in with Apple (iOS) with a web-OAuth fallback.
-  async function handleAppleSignIn() {
-    setError(""); setLoading(true);
-    const result = await signInWithApple(supabase);
-    if (result.usedWebFallback) return;
-    if (!result.ok) { if (result.error) setError(result.error); setLoading(false); return; }
-    router.push("/onboarding"); router.refresh();
-  }
-
   // ── Success ────────────────────────────────────────────────────────────────
   if (success) {
     return (
@@ -134,7 +124,7 @@ export default function SignupPage() {
         <div className="flex items-center justify-between px-5" style={{ paddingTop: "calc(env(safe-area-inset-top,0px) + 18px)" }}>
           <BackBtn onClick={() => { setMode("choose"); setError(""); }} /><Wordmark size={20} /><span style={{ width: 44 }} />
         </div>
-        <div className="flex-1 w-full mx-auto px-6" style={{ maxWidth: 400, paddingTop: 18 }}>
+        <div className="flex-1 w-full mx-auto px-6 pt-[18px] sm:pt-0 sm:pb-12 sm:flex sm:flex-col sm:justify-center" style={{ maxWidth: 400 }}>
           {draft && savings && <div style={{ marginBottom: 14 }}><PlanBadge weeklyTarget={draft.weeklyTarget} yearlySaved={savings.yearlySaved} /></div>}
           <h1 style={{ fontFamily: DISP, fontWeight: 700, fontSize: 32, color: INK }}>Save your <Highlight color={LIME}>kitchen</Highlight></h1>
           <Squiggle w={160} />
@@ -169,25 +159,23 @@ export default function SignupPage() {
         <div className="flex items-center justify-between px-5" style={{ paddingTop: "calc(env(safe-area-inset-top,0px) + 18px)" }}>
           <BackBtn onClick={() => { setMode("tour"); setError(""); }} /><Wordmark size={20} /><span style={{ width: 44 }} />
         </div>
-        <div className="flex-1 flex flex-col items-center justify-center px-6 text-center">
-          <MascotCard size={114} rot={-5} />
-          {draft && savings && <div style={{ marginTop: 18 }}><PlanBadge weeklyTarget={draft.weeklyTarget} yearlySaved={savings.yearlySaved} /></div>}
-          <h1 style={{ fontFamily: DISP, fontWeight: 700, fontSize: 33, color: INK, marginTop: 14, lineHeight: 1.04 }}>
-            Save your <Highlight color={BUTTER}>kitchen plan</Highlight>
-          </h1>
-          <Squiggle w={170} />
-          <p style={{ fontFamily: SANS, fontSize: 14, color: INK_SOFT, marginTop: 10, maxWidth: 290, lineHeight: 1.4 }}>
-            Free to start. Your recipes, meal plan, and grocery list stay in sync across devices.
-          </p>
-        </div>
-        <div className="w-full mx-auto px-6 space-y-3" style={{ maxWidth: 400, paddingBottom: 34 }}>
-          <ErrorNote error={error} />
-          <button onClick={() => { setError(""); setMode("email"); }} className="w-full active:scale-[0.98] transition-transform" style={inkBtn}>Continue with Email</button>
-          <button onClick={handleAppleSignIn} disabled={loading} className="w-full flex items-center justify-center gap-2 active:scale-[0.98] transition-transform disabled:opacity-50" style={paperBtn}>
-            <svg className="w-5 h-5" viewBox="0 0 24 24" fill={INK}><path d="M17.05 20.28c-.98.95-2.05.88-3.08.4-1.09-.5-2.08-.48-3.24 0-1.44.62-2.2.44-3.06-.4C2.79 15.25 3.51 7.59 9.05 7.31c1.35.07 2.29.74 3.08.8 1.18-.24 2.31-.93 3.57-.84 1.51.12 2.65.72 3.4 1.8-3.12 1.87-2.38 5.98.48 7.13-.57 1.5-1.31 2.99-2.54 4.09zM12.03 7.25c-.15-2.23 1.66-4.07 3.74-4.25.29 2.58-2.34 4.5-3.74 4.25z" /></svg>
-            Continue with Apple
-          </button>
-          <p className="text-center" style={{ fontFamily: SANS, fontSize: 14, color: "#675B4E", paddingTop: 2 }}>Already have an account? <Link href="/auth/login" style={{ fontWeight: 700, color: TOMATO }}>Sign in</Link></p>
+        <div className="flex flex-1 flex-col sm:justify-center sm:pb-12">
+          <div className="flex flex-1 sm:flex-none flex-col items-center justify-center px-6 text-center">
+            <MascotCard size={114} rot={-5} />
+            {draft && savings && <div style={{ marginTop: 18 }}><PlanBadge weeklyTarget={draft.weeklyTarget} yearlySaved={savings.yearlySaved} /></div>}
+            <h1 style={{ fontFamily: DISP, fontWeight: 700, fontSize: 33, color: INK, marginTop: 14, lineHeight: 1.04 }}>
+              Save your <Highlight color={BUTTER}>kitchen plan</Highlight>
+            </h1>
+            <Squiggle w={170} />
+            <p style={{ fontFamily: SANS, fontSize: 14, color: INK_SOFT, marginTop: 10, maxWidth: 290, lineHeight: 1.4 }}>
+              Free to start. Your recipes, meal plan, and grocery list stay in sync across devices.
+            </p>
+          </div>
+          <div className="w-full mx-auto px-6 space-y-3 pb-[34px] sm:pb-0 sm:mt-8" style={{ maxWidth: 400 }}>
+            <ErrorNote error={error} />
+            <button onClick={() => { setError(""); setMode("email"); }} className="w-full active:scale-[0.98] transition-transform" style={inkBtn}>Continue with Email</button>
+            <p className="text-center" style={{ fontFamily: SANS, fontSize: 14, color: "#675B4E", paddingTop: 2 }}>Already have an account? <Link href="/auth/login" style={{ fontWeight: 700, color: TOMATO }}>Sign in</Link></p>
+          </div>
         </div>
       </AuthShell>
     );
@@ -197,60 +185,62 @@ export default function SignupPage() {
   return (
     <AuthShell density="full">
       <div className="flex justify-center" style={{ paddingTop: "calc(env(safe-area-inset-top,0px) + 22px)" }}><Wordmark size={26} /></div>
-      <div className="flex-1 flex flex-col items-center justify-center px-6 text-center">
-        <div className="relative" style={{ marginBottom: 8 }}>
-          <MascotCard size={146} rot={-4} />
-          {/* handwritten callout + doodle arrow pointing at the tomato */}
-          <span style={{ position: "absolute", top: -6, right: -92, fontFamily: HAND, fontWeight: 700, fontSize: 17, color: INK, transform: "rotate(6deg)", width: 88, textAlign: "left", lineHeight: 1.05 }}>your kitchen buddy</span>
-          <svg aria-hidden width="58" height="44" viewBox="0 0 60 46" fill="none" style={{ position: "absolute", top: 20, right: -28 }}>
-            <path d="M56 6 C 40 2, 16 10, 6 34" stroke={INK} strokeWidth="2.6" strokeLinecap="round" />
-            <path d="M6 34 l10 -4 M6 34 l3 -11" stroke={INK} strokeWidth="2.6" strokeLinecap="round" />
-          </svg>
-          {/* money-saved receipt badge anchored cleanly on mascot */}
-          <span
-            style={{
-              position: "absolute",
-              bottom: -14,
-              left: -26,
-              background: BUTTER,
-              color: INK,
-              fontFamily: DISP,
-              fontWeight: 700,
-              fontSize: 13.5,
-              padding: "4px 11px",
-              borderRadius: 99,
-              border: `2.5px solid ${INK}`,
-              boxShadow: `3px 3px 0 ${INK}`,
-              transform: "rotate(-7deg)",
-              whiteSpace: "nowrap",
-            }}
-          >
-            save $2,400+/yr
-          </span>
-        </div>
+      <div className="flex flex-1 flex-col sm:justify-center sm:pb-12">
+        <div className="flex flex-1 sm:flex-none flex-col items-center justify-center px-6 text-center">
+          <div className="relative" style={{ marginBottom: 8 }}>
+            <MascotCard size={146} rot={-4} />
+            {/* handwritten callout + doodle arrow pointing at the tomato */}
+            <span style={{ position: "absolute", top: -6, right: -92, fontFamily: HAND, fontWeight: 700, fontSize: 17, color: INK, transform: "rotate(6deg)", width: 88, textAlign: "left", lineHeight: 1.05 }}>your kitchen buddy</span>
+            <svg aria-hidden width="58" height="44" viewBox="0 0 60 46" fill="none" style={{ position: "absolute", top: 20, right: -28 }}>
+              <path d="M56 6 C 40 2, 16 10, 6 34" stroke={INK} strokeWidth="2.6" strokeLinecap="round" />
+              <path d="M6 34 l10 -4 M6 34 l3 -11" stroke={INK} strokeWidth="2.6" strokeLinecap="round" />
+            </svg>
+            {/* money-saved receipt badge anchored cleanly on mascot */}
+            <span
+              style={{
+                position: "absolute",
+                bottom: -14,
+                left: -26,
+                background: BUTTER,
+                color: INK,
+                fontFamily: DISP,
+                fontWeight: 700,
+                fontSize: 13.5,
+                padding: "4px 11px",
+                borderRadius: 99,
+                border: `2.5px solid ${INK}`,
+                boxShadow: `3px 3px 0 ${INK}`,
+                transform: "rotate(-7deg)",
+                whiteSpace: "nowrap",
+              }}
+            >
+              save $2,400+/yr
+            </span>
+          </div>
 
-        <h1 style={{ fontFamily: DISP, fontWeight: 700, fontSize: 41, lineHeight: 1.02, letterSpacing: "-0.015em", color: INK, marginTop: 32, maxWidth: 350 }}>
-          Cook more.<br />
-          <Highlight color={LIME}>Spend way less.</Highlight>
-        </h1>
+          <h1 style={{ fontFamily: DISP, fontWeight: 700, fontSize: 41, lineHeight: 1.02, letterSpacing: "-0.015em", color: INK, marginTop: 32, maxWidth: 350 }}>
+            Cook more.<br />
+            <Highlight color={LIME}>Spend way less.</Highlight>
+          </h1>
 
-        <div style={{ position: "relative", marginTop: 22 }}>
-          <Sticker bg={TOMATO} color={PAPER} font={HAND} size={13.5} rot={-1.8} style={{ position: "static", display: "inline-block", padding: "5px 11px" }}>
-            text recipes · save from socials · plan &amp; shop 🍅
-          </Sticker>
-          <div style={{ fontFamily: HAND, fontSize: 16, color: INK, opacity: 0.78, marginTop: 10 }}>
-            shared with your household &amp; close friends
+          <div style={{ position: "relative", marginTop: 22 }}>
+            <Sticker bg={TOMATO} color={PAPER} font={HAND} size={13.5} rot={-1.8} style={{ position: "static", display: "inline-block", padding: "5px 11px" }}>
+              text recipes · save from socials · plan &amp; shop 🍅
+            </Sticker>
+            <div style={{ fontFamily: HAND, fontSize: 16, color: INK, opacity: 0.78, marginTop: 10 }}>
+              shared with your household &amp; close friends
+            </div>
           </div>
         </div>
-      </div>
 
-      <div className="w-full mx-auto px-6" style={{ maxWidth: 400, paddingBottom: 34 }}>
-        <button onClick={() => { setError(""); setMode("tour"); }} className="w-full active:scale-[0.98] transition-transform" style={tomatoBtn}>
-          See what you&apos;d save →
-        </button>
-        <Link href="/auth/login" className="block text-center" style={{ fontFamily: DISP, fontWeight: 700, fontSize: 15, color: INK, paddingTop: 16 }}>
-          I already have an account
-        </Link>
+        <div className="w-full mx-auto px-6 pb-[34px] sm:pb-0 sm:mt-9" style={{ maxWidth: 400 }}>
+          <button onClick={() => { setError(""); setMode("tour"); }} className="w-full active:scale-[0.98] transition-transform" style={tomatoBtn}>
+            See what you&apos;d save →
+          </button>
+          <Link href="/auth/login" className="block text-center" style={{ fontFamily: DISP, fontWeight: 700, fontSize: 15, color: INK, paddingTop: 16 }}>
+            I already have an account
+          </Link>
+        </div>
       </div>
     </AuthShell>
   );
